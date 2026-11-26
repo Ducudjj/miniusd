@@ -1,0 +1,20 @@
+#usda 1.0
+(
+    subLayers = [@./dc.usda@]
+)
+
+# what-if: com5를 gpu 사양으로 바꾸면 어떻게 될까?
+over "DC"
+{
+    over "Room1"
+    {
+        over "A1"
+        {
+            over "com5" (
+                variants = { string spec = "gpu" }
+            )
+            {
+            }
+        }
+    }
+}

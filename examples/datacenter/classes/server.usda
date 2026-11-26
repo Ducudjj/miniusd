@@ -1,0 +1,55 @@
+#usda 1.0
+(
+    defaultPrim = "Server"
+)
+
+# 서버 클래스: 한 번 정의하고 references로 가져다 쓴다.
+# 사양(cpu/gpu)은 variantSet으로 고른다. 기본 선택은 일부러 두지 않는다.
+# (과제 규칙상 reference가 subLayer보다 강해서, 여기서 기본값을 정하면
+#  ops.usda의 선택이 가려지기 때문)
+def Xform "Server" (
+    variantSets = "spec"
+)
+{
+    string status = "up"
+
+    def Cube "Chassis"
+    {
+        double size = 1
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Sphere "StatusLight"
+    {
+        double radius = 0.02
+        float3 xformOp:translate = (0.25, 0.05, 0.42)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+    }
+
+    variantSet "spec" = {
+        "cpu" {
+            int cores = 32
+            int memoryGB = 128 (customData = {string unit = "GB"})
+            double draw = 400 (customData = {string unit = "W"})
+            int heightU = 1
+
+            over "Chassis"
+            {
+                float3 xformOp:translate = (0, 0.05, 0)
+                float3 xformOp:scale = (0.6, 0.09, 0.8)
+            }
+        }
+        "gpu" {
+            int cores = 64
+            int memoryGB = 512 (customData = {string unit = "GB"})
+            double draw = 1500 (customData = {string unit = "W"})
+            int heightU = 2
+
+            over "Chassis"
+            {
+                float3 xformOp:translate = (0, 0.1, 0)
+                float3 xformOp:scale = (0.6, 0.19, 0.8)
+            }
+        }
+    }
+}

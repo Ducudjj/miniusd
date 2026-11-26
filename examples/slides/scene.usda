@@ -1,0 +1,34 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    subLayers = [ @./overrides.usda@ ]
+)
+
+def Xform "World"
+{
+    def Scope "Line1"
+    {
+        def Xform "Slot_A" ( references = @./geom.usda@</Bottle> )
+        {
+            float3 xformOp:translate = (2, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Slot_B" ( references = @./geom.usda@</Bottle> )
+        {
+            float3 xformOp:translate = (4, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+    }
+
+    def Cube "Crate" (
+        variants = { string size = "large" }
+        prepend variantSets = "size"
+    )
+    {
+        variantSet "size" = {
+            "small" { double size = 1.0 }
+            "large" { double size = 3.0 }
+        }
+    }
+}

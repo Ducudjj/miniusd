@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    subLayers = [
+        @./snapshot.usda@,
+        @./jobs.usda@,
+        @./ops.usda@,
+        @./facility.usda@
+    ]
+)
+
+# 루트 레이어: 팀별 레이어를 쌓고, 스냅샷 기반 모니터링 규칙을 둔다.
+def Scope "Monitors"
+{
+    custom double com6Load = usage(</DC/Room1/A1/com6>, "cpuUsage") (customData = {string unit = "%"})
+    custom double loadLimit = 90 (customData = {string unit = "%"})
+    bool check:com6Load = fits(com6Load, loadLimit)
+}
