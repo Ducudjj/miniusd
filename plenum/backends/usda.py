@@ -1,8 +1,8 @@
 """백엔드 1: .usda 텍스트
 
 레코드는 깊이 우선 순서이므로, 경로의 깊이로 들여쓰기와 중괄호를 맞춘다.
-references / variants / subLayers 같은 composition 정보는 레코드에 없으므로 출력에도 없다.
-결과는 확장 문법(함수 호출)이 없는 순수 miniUSD다.
+함수 호출은 최적화 패스 1에서 이미 값으로 바뀌었으므로,
+결과는 확장 문법(함수 호출)이 없는 순수 miniUSD다. 실제 USD 도구(usdview 등)로도 열 수 있다.
 """
 from ..ast_nodes import Literal, format_literal
 

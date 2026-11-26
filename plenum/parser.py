@@ -4,18 +4,23 @@
 재귀 하강(recursive descent) 방식: 문법 규칙 하나 = 메서드 하나.
 문법 전체는 docs/grammar.md 참고.
 
+이 버전은 composition(subLayers, references, variantSet)을 지원하지 않는다.
+그런 문법을 만나면 조용히 무시하지 않고 E120 오류로 알려준 뒤 건너뛴다.
+(composition이 들어간 버전은 feature/composition 브랜치에 있다)
+
 오류 복구 두 가지:
   1) 패닉 모드: 잘못된 줄을 만나면 오류를 기록하고, 다음 줄의 문장 시작
      토큰(def, over, 타입 이름 등)이나 '}'까지 건너뛴 뒤 계속 읽는다.
   2) 구 단위(phrase-level) 복구: 파일 끝까지 '}'가 없으면 오류를 기록하고
      '}'가 있었던 것처럼 처리한다.
 """
-from .ast_nodes import (Call, Layer, Literal, Member, Name, PrimSpec, Property,
-                        Reference, VariantSetSpec, VariantSpec)
+from .ast_nodes import Call, Layer, Literal, Member, Name, PrimSpec, Property
 from .diagnostics import Diagnostics
 from .lexer import Token, tokenize
 
 STMT_START_KW = {"def", "over", "class", "variantSet", "rel", "uniform", "custom"}
+COMPOSITION_META = {"subLayers", "references", "payload", "inherits", "specializes",
+                    "variants", "variantSets"}
 
 
 class ParseError(Exception):
@@ -80,12 +85,16 @@ class Parser:
                 return
             self.next()
 
+    def unsupported(self, tok, what):
+        self.diags.error("E120", f"{what} is a composition feature, which this version does not support",
+                         tok.loc)
+
     # --- layer := [layer_meta] { prim } ---
     def parse_layer(self) -> Layer:
         layer = Layer(self.file)
         if self.at_punct("("):
             try:
-                self.parse_layer_meta(layer)
+                self.parse_meta_block(layer)
             except ParseError:
                 self.sync(self.cur.loc.line)
         while not self.at("EOF"):
@@ -99,49 +108,48 @@ class Parser:
                         self.next()   # 최상위에 남은 '}'는 버림
             else:
                 t = self.cur
-                self.diags.error("P001", f"expected 'def', 'over' or 'class', got {self.describe(t)}", t.loc)
+                self.diags.error("P001", f"expected 'def' or 'over', got {self.describe(t)}", t.loc)
                 self.next()
                 self.sync(t.loc.line)
         return layer
 
-    def parse_layer_meta(self, layer: Layer):
+    # --- meta_block := '(' { [listop] IDENT '=' meta_value } ')' ---
+    def parse_meta_block(self, layer=None):
+        """레이어 메타데이터와 prim 메타데이터 공통. layer가 있으면 defaultPrim을 기록."""
         self.expect("PUNCT", "(")
         while not self.at_punct(")"):
             if self.at("EOF"):
-                self.fail("expected ')' to close layer metadata")
+                self.fail("expected ')' to close metadata")
+            if self.at("KW") and self.cur.value in ("prepend", "append", "add", "delete"):
+                self.next()
             key = self.expect("IDENT", what="metadata name")
             self.expect("PUNCT", "=")
-            if key.value == "subLayers":
-                self.expect("PUNCT", "[")
-                while not self.at_punct("]"):
-                    a = self.expect("ASSET", what="asset path like @./file.usda@")
-                    layer.sublayers.append((a.value, a.loc))
-                    if self.at_punct(","):
-                        self.next()
-                self.next()
-            elif key.value == "defaultPrim":
-                layer.default_prim = self.expect("STRING").value
-            else:
-                self.parse_meta_value()   # doc 등은 읽고 무시
+            value = self.parse_meta_value()
+            if key.value in COMPOSITION_META:
+                self.unsupported(key, f"'{key.value}'")
+            elif key.value == "defaultPrim" and layer is not None:
+                layer.default_prim = value.value
             self.skip_separators()
         self.next()
 
-    # --- prim := ('def'|'over'|'class') [TYPE] STRING [prim_meta] '{' { item } '}' ---
+    # --- prim := ('def'|'over') [TYPE] STRING [meta_block] '{' { item } '}' ---
     def parse_prim(self) -> PrimSpec:
         spec_tok = self.next()
+        if spec_tok.value == "class":
+            self.unsupported(spec_tok, "'class'")
         type_name = None
         if self.at("IDENT"):
             type_name = self.next().value
         name = self.expect("STRING", what="prim name in quotes").value
         prim = PrimSpec(spec_tok.value, type_name, name, spec_tok.loc)
         if self.at_punct("("):
-            self.parse_prim_meta(prim)
+            self.parse_meta_block()
         self.expect("PUNCT", "{")
         self.parse_body(prim, f'prim "{name}"', spec_tok)
         return prim
 
-    def parse_body(self, node, label, open_tok):
-        """'{' 다음부터 짝이 맞는 '}'까지. node는 PrimSpec 또는 VariantSpec."""
+    def parse_body(self, prim, label, open_tok):
+        """'{' 다음부터 짝이 맞는 '}'까지."""
         while not self.at_punct("}"):
             if self.at("EOF"):
                 # 구 단위 복구: 빠진 '}'를 넣은 것으로 간주
@@ -150,91 +158,52 @@ class Parser:
                 return
             err_line = self.cur.loc.line
             try:
-                self.parse_item(node)
+                self.parse_item(prim)
             except ParseError:
                 self.sync(err_line)
         self.next()
 
-    def parse_item(self, node):
+    def parse_item(self, prim):
         t = self.cur
         if t.kind == "KW" and t.value in ("def", "over", "class"):
-            node.children.append(self.parse_prim())
+            prim.children.append(self.parse_prim())
         elif t.kind == "KW" and t.value == "variantSet":
-            node.variant_sets.append(self.parse_variant_set())
+            self.unsupported(t, "'variantSet'")
+            self.skip_variant_set()
         elif t.kind == "KW" and t.value == "rel":
-            node.properties.append(self.parse_rel())
+            prim.properties.append(self.parse_rel())
         elif t.kind == "KW" and t.value in ("uniform", "custom"):
             self.next()
             if self.at("KW") and self.cur.value in ("uniform", "custom"):
                 self.next()    # 'custom uniform double x'처럼 둘 다 쓴 경우
             if self.at("KW", "rel"):
-                node.properties.append(self.parse_rel())
+                prim.properties.append(self.parse_rel())
             else:
                 p = self.parse_attribute()
                 p.uniform = t.value == "uniform"
                 p.custom = t.value == "custom"
-                node.properties.append(p)
+                prim.properties.append(p)
         elif t.kind == "IDENT":
-            node.properties.append(self.parse_attribute())
+            prim.properties.append(self.parse_attribute())
         else:
             self.fail(f"unexpected {self.describe(t)} in prim body")
 
-    # --- prim_meta := '(' { [listop] IDENT '=' value } ')' ---
-    def parse_prim_meta(self, prim: PrimSpec):
-        self.expect("PUNCT", "(")
-        while not self.at_punct(")"):
-            if self.at("EOF"):
-                self.fail("expected ')' to close prim metadata")
-            if self.at("KW") and self.cur.value in ("prepend", "append", "add", "delete"):
-                self.next()
-            key = self.expect("IDENT", what="metadata name")
-            self.expect("PUNCT", "=")
-            if key.value == "references":
-                prim.references.extend(self.parse_references())
-            elif key.value == "variants":
-                prim.variant_selections.update(self.parse_variant_selections())
-            elif key.value == "variantSets":
-                v = self.parse_meta_value()
-                names = v.value if v.kind == "list" else [v]
-                prim.variant_set_names.extend(n.value for n in names)
-            else:
-                self.parse_meta_value()
-            self.skip_separators()
-        self.next()
-
-    def parse_references(self):
-        def one():
-            a = self.expect("ASSET", what="asset path like @./file.usda@")
-            path = self.next().value if self.at("PATH") else None
-            return Reference(a.value, path, a.loc)
-        if self.at_punct("["):
+    def skip_variant_set(self):
+        """지원하지 않는 variantSet 블록을 중괄호 짝을 맞춰 통째로 건너뛴다."""
+        while not self.at("EOF") and not self.at_punct("{"):
             self.next()
-            refs = []
-            while not self.at_punct("]"):
-                refs.append(one())
-                if self.at_punct(","):
-                    self.next()
-            self.next()
-            return refs
-        return [one()]
-
-    def parse_variant_selections(self):
-        """variants = { string spec = "cpu" }  또는 슬라이드 형식 { size = "large" }"""
-        self.expect("PUNCT", "{")
-        sel = {}
-        while not self.at_punct("}"):
-            if self.at("IDENT") and self.look().kind == "IDENT":
-                self.next()   # 'string' 타입 이름
-            key = self.expect("IDENT", what="variant set name")
-            self.expect("PUNCT", "=")
-            val = self.expect("STRING", what="variant name in quotes")
-            sel[key.value] = (val.value, val.loc)
-            self.skip_separators()
-        self.next()
-        return sel
+        depth = 0
+        while not self.at("EOF"):
+            t = self.next()
+            if t.kind == "PUNCT" and t.value == "{":
+                depth += 1
+            elif t.kind == "PUNCT" and t.value == "}":
+                depth -= 1
+                if depth == 0:
+                    return
 
     def parse_meta_value(self):
-        """메타데이터 값 (dict 포함). 대부분 읽고 버리지만 customData는 사용."""
+        """메타데이터 값 (dict 포함). customData의 unit만 실제로 쓴다."""
         if self.at_punct("{"):
             self.next()
             d = {}
@@ -242,7 +211,7 @@ class Parser:
                 if self.at("EOF"):
                     self.fail("expected '}' to close dictionary")
                 if self.at("IDENT") and self.look().kind == "IDENT":
-                    self.next()
+                    self.next()   # 'string unit = ...'의 타입 이름
                 key = self.expect("IDENT", what="dictionary key")
                 self.expect("PUNCT", "=")
                 d[key.value] = self.parse_meta_value()
@@ -262,25 +231,6 @@ class Parser:
     def skip_separators(self):
         while self.at_punct(",") or self.at_punct(";"):
             self.next()
-
-    # --- variant_set := 'variantSet' STRING '=' '{' { STRING '{' { item } '}' } '}' ---
-    def parse_variant_set(self) -> VariantSetSpec:
-        kw = self.next()
-        name = self.expect("STRING", what="variant set name").value
-        vs = VariantSetSpec(name, kw.loc)
-        self.expect("PUNCT", "=")
-        self.expect("PUNCT", "{")
-        while not self.at_punct("}"):
-            if self.at("EOF"):
-                self.diags.error("P002", f"expected '}}' to close variantSet \"{name}\"", self.cur.loc)
-                return vs
-            vt = self.expect("STRING", what="variant name in quotes")
-            v = VariantSpec(vt.value, vt.loc)
-            open_tok = self.expect("PUNCT", "{")
-            self.parse_body(v, f'variant "{vt.value}"', open_tok)
-            vs.variants.append(v)
-        self.next()
-        return vs
 
     # --- attribute := TYPE IDENT ['=' expr] [attr_meta] ---
     def parse_attribute(self) -> Property:

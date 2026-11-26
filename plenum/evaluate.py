@@ -1,8 +1,8 @@
-"""6단계: 함수 평가 (Evaluation)
+"""5단계: 함수 평가 (Evaluation)
 
-composition이 끝난 stage에서 함수 호출식을 실제 값으로 계산한다.
-반드시 composition '다음'이어야 한다: sum(children.draw)의 결과는
-variant(cpu/gpu) 선택이 정해져야 알 수 있기 때문이다.
+장면 트리에서 함수 호출식을 실제 값으로 계산한다.
+반드시 장면 트리를 다 만든 '다음'이어야 한다: sum(children.draw)는
+자식 prim들이 모두 있어야 계산할 수 있기 때문이다.
 
 함수형 특징:
   - 모든 내장함수는 순수 함수다. 같은 입력이면 항상 같은 결과.
@@ -14,12 +14,19 @@ variant(cpu/gpu) 선택이 정해져야 알 수 있기 때문이다.
 
 단위: 속성의 customData unit(예: "W")을 따라가며, fits(W, GB)처럼 단위가
 다른 값을 비교하면 E404 오류.
+
+스냅샷 읽기: usage(@./snapshot.usda@, </Metrics/com6>, "cpuUsage")
+  다른 .usda 파일(모니터링 도구가 내보낸 사용량)을 읽어서 값을 가져온다.
+  같은 스냅샷 파일이면 항상 같은 값 → 순수 함수. 스냅샷이 바뀌면 다시 컴파일한다.
+  (composition 버전에서는 스냅샷을 subLayer로 겹쳤다. 이 버전은 함수가 직접 읽는다.)
 """
+import os
+
 from dataclasses import dataclass, field
 
 from .ast_nodes import Call, Literal, Member, Name, expr_to_str
-from .compose import Stage
 from .diagnostics import Diagnostics
+from .scene import Stage
 
 
 @dataclass
@@ -42,9 +49,12 @@ def literal_to_py(lit: Literal):
 
 
 class Evaluator:
-    def __init__(self, stage: Stage, diags: Diagnostics):
+    def __init__(self, stage: Stage, diags: Diagnostics, base_dir: str = ".", base_display: str = "."):
         self.stage = stage
         self.diags = diags
+        self.base_dir = base_dir           # 스냅샷 파일 경로의 기준 폴더
+        self.base_display = base_display
+        self.external = {}                 # 스냅샷 파일 절대경로 -> Evaluator (한 번만 읽음)
         self.memo: dict = {}
         self.stack: list = []      # 지금 계산 중인 (경로, 속성) - 순환 검사용
         self.failed: set = set()
@@ -150,20 +160,47 @@ class Evaluator:
             return Value(b.v - a.v, unit)
 
         if f == "usage":
-            target, attr = c.args
+            if len(c.args) == 3:                 # usage(@파일@, </경로>, "속성")
+                asset = c.args[0]
+                if not (isinstance(asset, Literal) and asset.kind == "asset"):
+                    self.diags.error("E403", "usage() with 3 arguments expects a file like @./snapshot.usda@ first", c.loc)
+                    return None
+                ev = self.load_external(asset.value, c)
+                if ev is None:
+                    return None
+                target, attr = c.args[1], args[2]
+            else:                                # usage(</경로>, "속성"): 같은 파일
+                ev, target, attr = self, c.args[0], args[1]
             if not (isinstance(target, Literal) and target.kind == "path"):
-                self.diags.error("E403", "usage() expects a prim path like </DC/Room1/A1/com6>", c.loc)
+                self.diags.error("E403", "usage() expects a prim path like </Metrics/com6>", c.loc)
                 return None
             tpath = target.value
-            if tpath not in self.stage.prims:
-                self.diags.error("E402", f"usage(): prim <{tpath}> does not exist", c.loc)
+            if tpath not in ev.stage.prims:
+                self.diags.error("E402", f"usage(): prim <{tpath}> does not exist in {ev.stage.root_file}", c.loc)
                 return None
-            v = self.get(tpath, args[1].v)
+            v = ev.get(tpath, attr.v)
             if v is None:
-                self.diags.error("E403", f"usage(): <{tpath}> has no attribute '{args[1].v}' "
-                                         f"(is the snapshot layer loaded?)", c.loc)
+                self.diags.error("E403", f"usage(): <{tpath}> has no attribute '{attr.v}'", c.loc)
             return v
         return None   # 알 수 없는 함수는 의미 분석(E106)에서 이미 보고됨
+
+    def load_external(self, asset, c: Call):
+        """스냅샷 파일을 읽어 1~4단계를 거친 뒤, 그 파일용 Evaluator를 돌려준다."""
+        from .parser import parse            # 순환 import를 피하려고 함수 안에서 import
+        from .scene import build_scene
+        from .semantic import check
+        path = os.path.normpath(os.path.join(self.base_dir, asset))
+        if path not in self.external:
+            if not os.path.isfile(path):
+                self.diags.error("E405", f"usage(): cannot open snapshot file '{asset}'", c.loc)
+                return None
+            display = os.path.normpath(os.path.join(self.base_display, asset))
+            with open(path, encoding="utf-8") as f:
+                layer = parse(f.read(), display, self.diags)
+            check(layer, self.diags)
+            self.external[path] = Evaluator(build_scene(layer, display), self.diags,
+                                            os.path.dirname(path), os.path.dirname(display))
+        return self.external[path]
 
     def common_unit(self, units, c: Call):
         known = {u for u in units if u}

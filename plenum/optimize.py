@@ -15,12 +15,8 @@
       c) 값 없이 선언만 된 속성
       d) 내용이 없는 over prim (속성도 자식도 없음)
     d)는 자식을 지우면 부모가 새로 비게 될 수 있으므로 변화가 없을 때까지 반복한다.
-
-수업 자료의 'Unused parts: No dead code: every opinion contributes'는 composition 이전
-(opinion 단계) 이야기다. 합성이 끝난 레코드에는 위처럼 결과에 영향 없는 레코드가 생길 수 있다.
 """
 from .ast_nodes import Call, Literal
-from .diagnostics import Diagnostics
 from .evaluate import Evaluator
 
 FALLBACKS = {"visibility": "inherited", "purpose": "default"}

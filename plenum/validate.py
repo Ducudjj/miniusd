@@ -1,7 +1,6 @@
-"""7단계: 도메인 검증 (데이터센터 규칙)
+"""6단계: 도메인 검증 (데이터센터 규칙)
 
-합쳐지고 계산까지 끝난 stage를 보고 데이터센터 규칙 위반을 찾는다.
-각 팀 파일은 따로 보면 문제가 없어도, 합친 뒤에만 드러나는 문제를 잡는 단계.
+계산까지 끝난 장면 트리를 보고 데이터센터 규칙 위반을 찾는다.
 
 어떤 prim이 무엇인지는 '가진 속성'으로 판단한다 (duck typing).
   랙(rack)   : totalU 속성이 있음
@@ -15,10 +14,10 @@
   E305 한 서버에 배정된 작업들의 요구량 합이 서버 사양을 넘음
   E306 작업의 target이 없거나 서버가 아님
   E307 다운된 서버에 작업이 배정됨
-오류마다 원인이 된 값과 그 값을 정한 파일·줄·variant 선택을 함께 보여준다.
+오류마다 원인이 된 값과 그 값이 적힌 파일·줄을 함께 보여준다.
 """
 from .ast_nodes import Call, Name, expr_to_str
-from .compose import Stage
+from .scene import Stage
 from .diagnostics import Diagnostics
 from .evaluate import Evaluator
 

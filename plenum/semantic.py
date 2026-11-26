@@ -1,16 +1,18 @@
-"""3단계: 의미 분석 (Semantic Analysis) - 파일 하나 단위
+"""3단계: 의미 분석 (Semantic Analysis)
 
-문법은 맞지만 규칙을 어기는 코드를 찾는다. 이 단계는 파일 하나만 보고
-판단할 수 있는 것만 검사한다. 여러 파일을 합쳐야 알 수 있는 것
-(rel 대상 존재 여부, 없는 variant, 순환 참조, Mesh 인덱스 범위 등)은
-composition 다음의 stage_checks.py에서 검사한다.
+문법은 맞지만 규칙을 어기는 코드를 찾는다. 수업 자료(슬라이드 9 노트)의
+'This is where the real grading happens' 목록을 모두 여기서 검사한다.
 
-심볼 테이블 (경로 기반)
+경로 기반 심볼 테이블
     파일 안의 모든 prim과 속성을 '전체 경로'를 키로 등록한다.
         /DC/Room1/A1               prim  Xform
         /DC/Room1/A1.totalU        attr  int
-        /Server{spec=gpu}.draw     attr  double   (variant마다 별도 이름공간)
-    같은 경로가 두 번 등록되면 = 같은 부모 아래 이름 중복 (E104, E109).
+    쓰임새 세 가지:
+      1) 같은 경로가 두 번 등록되면 = 같은 부모 아래 이름 중복 (E104, E109)
+      2) rel 대상 경로가 테이블에 있는지 (E206)
+      3) xformOpOrder에 적힌 op가 그 prim의 속성으로 있는지 (E207)
+    그래서 검사를 두 번에 나눈다: 먼저 전체를 걸으며 등록하고,
+    다 등록한 뒤에 rel 대상을 확인한다 (rel이 뒤쪽에 정의된 prim을 가리킬 수 있으므로).
     python -m plenum emit symbols FILE 로 볼 수 있다.
 
 스키마
@@ -64,9 +66,9 @@ ALLOWED_VALUES = {"visibility": {"inherited", "invisible"}, "purpose": {"default
 
 # 내장함수: 이름 -> (인자 개수, 결과 타입 종류)
 BUILTINS = {
-    "sum": (1, "number"), "max": (1, "number"), "min": (1, "number"),
-    "count": (1, "number"), "fits": (2, "bool"), "remaining": (2, "number"),
-    "usage": (2, "number"),
+    "sum": ((1,), "number"), "max": ((1,), "number"), "min": ((1,), "number"),
+    "count": ((1,), "number"), "fits": ((2,), "bool"), "remaining": ((2,), "number"),
+    "usage": ((2, 3), "number"),     # usage(</경로>, "속성") 또는 usage(@파일@, </경로>, "속성")
 }
 
 # 데이터센터 도메인 규칙: 양수 / 음수 불가
@@ -130,10 +132,16 @@ class SemanticChecker:
     def __init__(self, diags: Diagnostics):
         self.diags = diags
         self.symbols = SymbolTable()
+        self.rels = []        # (경로.이름, 대상 Literal) - 전체 등록 후 확인
 
     def check_layer(self, layer: Layer):
         for p in layer.prims:
             self.check_prim(p, "")
+        # 2차: 모든 prim이 등록된 뒤에 rel 대상 확인
+        for owner, target in self.rels:
+            sym = self.symbols.table.get(target.value)
+            if sym is None or sym.kind != "prim":
+                self.diags.error("E206", f"{owner} targets <{target.value}>, which does not exist", target.loc)
 
     def check_prim(self, p: PrimSpec, parent: str):
         path = f"{parent}/{p.name}"
@@ -141,37 +149,59 @@ class SemanticChecker:
         if prev:
             self.diags.error("E104", f"duplicate prim name '{p.name}' under '{parent or '/'}' "
                                      f"(first defined at {prev.loc})", p.loc)
+        if p.specifier == "over":
+            # 파일이 하나뿐이라 over가 덧칠할 원본이 어디에도 없다. USD에서는 합법이므로 경고.
+            self.diags.warning("W202", f"'over \"{p.name}\"': <{path}> is not defined anywhere "
+                                       f"(over only modifies an existing prim)", p.loc)
         if p.type_name is None and p.specifier == "def":
             self.diags.error("E107", f"'def \"{p.name}\"' needs a prim type "
                                      f"({', '.join(sorted(PRIM_TYPES))})", p.loc)
         elif p.type_name is not None and p.type_name not in PRIM_TYPES:
             self.diags.error("E101", f"unknown prim type '{p.type_name}' "
                                      f"(allowed: {', '.join(sorted(PRIM_TYPES))})", p.loc)
-        declared = set(p.variant_set_names)
-        for vs in p.variant_sets:
-            if vs.name not in declared:
-                self.diags.warning("W103", f"variantSet \"{vs.name}\" is not listed in variantSets metadata", vs.loc)
-            names = [v.name for v in vs.variants]
-            for s, (sel, loc) in p.variant_selections.items():
-                if s == vs.name and sel not in names:
-                    self.diags.error("E202", f"variant '{sel}' not found in variantSet '{s}' "
-                                             f"(available: {', '.join(names)})", loc)
         ptype = p.type_name if p.type_name in PRIM_TYPES else None
-        self.check_body(p, path, path, ptype)
 
-    def check_body(self, node, prim_path, scope_path, prim_type):
-        """prim 또는 variant 본문. scope_path는 심볼 테이블용 (variant면 {set=name}이 붙음)."""
-        for pr in node.properties:
-            prev = self.symbols.declare(Symbol(f"{scope_path}.{pr.name}", "attr", pr.type_name, pr.loc))
+        for pr in p.properties:
+            prev = self.symbols.declare(Symbol(f"{path}.{pr.name}", "attr", pr.type_name, pr.loc))
             if prev:
                 self.diags.error("E109", f"duplicate property '{pr.name}' (first defined at {prev.loc})", pr.loc)
-            self.check_property(pr, prim_type)
-        for c in node.children:
-            self.check_prim(c, scope_path)
-        for vs in node.variant_sets:
-            for v in vs.variants:
-                vscope = f"{scope_path}{{{vs.name}={v.name}}}"
-                self.check_body(v, prim_path, vscope, prim_type)
+            self.check_property(pr, ptype)
+            if pr.is_rel and isinstance(pr.value, Literal):
+                targets = pr.value.value if pr.value.kind == "list" else [pr.value]
+                self.rels += [(f"<{path}>.{pr.name}", t) for t in targets if str(t.value).startswith("/")]
+        self.check_xform_order(p, path)
+        if ptype == "Mesh":
+            self.check_mesh(p, path)
+        for c in p.children:
+            self.check_prim(c, path)
+
+    def check_xform_order(self, p, path):
+        props = {pr.name: pr for pr in p.properties}
+        order = props.get("xformOpOrder")
+        if order is None or not isinstance(order.value, Literal) or order.value.kind != "list":
+            return
+        for item in order.value.value:
+            if f"{path}.{item.value}" not in self.symbols.table:
+                self.diags.error("E207", f"xformOpOrder on <{path}> names '{item.value}', "
+                                         f"which is not defined on that prim", item.loc)
+
+    def check_mesh(self, p, path):
+        def ints(name):
+            pr = next((x for x in p.properties if x.name == name), None)
+            if pr is None or not isinstance(pr.value, Literal) or pr.value.kind != "list":
+                return None, None
+            return [x.value for x in pr.value.value], pr.value.loc
+        counts, _ = ints("faceVertexCounts")
+        idx, idx_loc = ints("faceVertexIndices")
+        pts, _ = ints("points")
+        if counts is not None and idx is not None and sum(counts) != len(idx):
+            self.diags.error("E208", f"Mesh <{path}>: sum(faceVertexCounts) = {sum(counts)} but "
+                                     f"len(faceVertexIndices) = {len(idx)}", idx_loc)
+        if idx is not None and pts is not None:
+            bad = [i for i in idx if i < 0 or i >= len(pts)]
+            if bad:
+                self.diags.error("E209", f"Mesh <{path}>: faceVertexIndices {bad} out of range "
+                                         f"(points has {len(pts)} entries, valid 0..{len(pts) - 1})", idx_loc)
 
     # --- 속성 하나 ---
     def expected_types(self, name, prim_type):
@@ -240,8 +270,9 @@ class SemanticChecker:
             self.diags.error("E106", f"unknown built-in function '{c.func}' "
                                      f"(available: {', '.join(BUILTINS)})", c.loc)
             return
-        n = BUILTINS[c.func][0]
-        if len(c.args) != n:
+        allowed = BUILTINS[c.func][0]
+        if len(c.args) not in allowed:
+            n = " or ".join(map(str, allowed))
             self.diags.error("E110", f"{c.func}() takes {n} argument(s), got {len(c.args)}", c.loc)
         for a in c.args:
             if isinstance(a, Call):

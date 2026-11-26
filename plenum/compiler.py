@@ -1,20 +1,22 @@
 """전체 파이프라인 드라이버. 각 단계는 별도 모듈이고, 여기서 순서대로 연결한다.
 
-  [파일마다]  1 lexer → 2 parser → 3 semantic(+심볼 테이블) → 4 ir         (compose.load 안에서)
-  [stage]     5 compose → 5.5 stage_checks → 6 evaluate → 7 validate
-  [출력]      7.5 records(평탄화) → 8 optimize(패스 2개) → 9 backends(.usda, .obj) + report
+  1 lexer → 2 parser → 3 semantic(+심볼 테이블) → 4 scene(장면 트리)
+  → 5 evaluate(함수 계산) → 6 validate(데이터센터 규칙)
+  → 7 records(평탄화) → 8 optimize(패스 2개) → 9 backends(.usda, .obj) + report
 """
+import os
 from dataclasses import dataclass
 
 from .backends.obj import emit_obj
 from .backends.usda import emit_usda
-from .compose import Composer, Stage
 from .diagnostics import Diagnostics
-from .evaluate import Evaluator, evaluate
+from .evaluate import Evaluator
 from .optimize import format_pass_report, run_passes
+from .parser import parse
 from .records import flatten_stage
 from .report import report
-from .stage_checks import check_stage
+from .scene import Stage, build_scene
+from .semantic import check
 from .validate import validate
 
 
@@ -23,7 +25,6 @@ class Result:
     stage: Stage
     evaluator: Evaluator
     diags: Diagnostics
-    composer: Composer
     records: list          # 최적화 후 레코드 리스트
     pass_report: str
     flat: str              # 백엔드 1: .usda
@@ -31,26 +32,29 @@ class Result:
     report: str
 
 
-def build(root_path: str, sources: dict | None = None, opt: int = 1) -> Result:
+def build(path: str, opt: int = 1) -> Result:
     diags = Diagnostics()
-    composer = Composer(root_path, diags, sources)
-    stage = composer.compose()
-    check_stage(stage, diags)
-    ev = evaluate(stage, diags)
-    validate(stage, ev, diags)
+    name = os.path.basename(path)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
 
-    records = flatten_stage(stage)
-    records, passes, sizes = run_passes(records, ev, opt)
-    root_layer = composer.cache[composer.root_abs][0]
-    flat = emit_usda(records, stage.root_file, root_layer.default_prim)
-    obj = emit_obj(records, stage.root_file)
-    rep = report(stage, ev, diags, composer.layer_stack)
-    return Result(stage, ev, diags, composer, records, format_pass_report(passes, sizes), flat, obj, rep)
+    layer = parse(text, name, diags)                       # 1, 2
+    check(layer, diags)                                    # 3
+    stage = build_scene(layer, name)                       # 4
+    ev = Evaluator(stage, diags, os.path.dirname(os.path.abspath(path))).run()   # 5
+    validate(stage, ev, diags)                             # 6
+
+    records = flatten_stage(stage)                         # 7
+    records, passes, sizes = run_passes(records, ev, opt)  # 8
+    flat = emit_usda(records, name, stage.default_prim)    # 9
+    obj = emit_obj(records, name)
+    return Result(stage, ev, diags, records, format_pass_report(passes, sizes), flat, obj,
+                  report(stage, ev, diags))
 
 
-def plan(base_path: str, changed_path: str, sources: dict | None = None) -> str:
-    """what-if 분석: 두 구성을 각각 컴파일해서 무엇이 바뀌고 어떤 오류가 새로 생기는지 비교."""
-    a, b = build(base_path, sources), build(changed_path, sources)
+def plan(base_path: str, changed_path: str) -> str:
+    """what-if 분석: 두 파일을 각각 컴파일해서 무엇이 바뀌고 어떤 오류가 새로 생기는지 비교."""
+    a, b = build(base_path), build(changed_path)
     out = [f"Plan: {a.stage.root_file} → {b.stage.root_file}", ""]
     changes = 0
     for path in b.stage.prims:
@@ -61,10 +65,6 @@ def plan(base_path: str, changed_path: str, sources: dict | None = None) -> str:
             changes += 1
             continue
         lines = []
-        for s, v in pb.selected.items():
-            if pa.selected.get(s) != v:
-                win = pb.strongest_selection(s)
-                lines.append(f"    variant {s}: {pa.selected.get(s)} → {v}   ({win.loc})")
         for name in pb.resolved:
             va, vb = a.evaluator.get(path, name), b.evaluator.get(path, name)
             ta = None if va is None else va.v

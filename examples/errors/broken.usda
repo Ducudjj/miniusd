@@ -20,7 +20,12 @@ def Xform "DC"
 
     def Xform "com2"                  # E104: 같은 이름 중복
     {
+    }
+
+    def Xform "com3"
+    {
         custom double a = sum(b)
         custom double b = sum(a)      # E401: 순환 계산
+        custom rel peer = </DC/com9>  # E206: 없는 prim을 가리킴
     }
 }

@@ -1,10 +1,8 @@
-"""7.5단계: 레코드 리스트로 평탄화 (Flatten to the record list)
+"""7단계: 레코드 리스트로 평탄화 (Flatten to the record list)
 
-합성·평가·검증이 끝난 stage를 '평평한 레코드 목록'으로 바꾼다.
-4단계 IR과 모양은 비슷하지만 차이가 있다.
-
-  4단계 IR       : 파일마다, 모든 opinion (서로 충돌하는 값 포함), 파일 안의 경로
-  여기 레코드    : 장면 전체 하나, 속성마다 이긴 값 하나, 최종 stage 경로
+평가·검증이 끝난 장면 트리를 '평평한 레코드 목록'으로 바꾼다.
+트리(부모-자식 연결)가 아니라 줄 단위 목록이라서, 최적화 패스가
+"이 줄은 지워도 되나?"를 한 줄씩 판단하기 쉽다. 컴파일러의 IR(3-주소 코드)과 같은 역할.
 
     PRIM  /DC/Room1/A1                 def Xform
     ATTR  /DC/Room1/A1.totalU          int 42
@@ -19,7 +17,7 @@
 from dataclasses import dataclass
 
 from .ast_nodes import expr_to_str
-from .compose import Stage
+from .scene import Stage
 
 
 @dataclass

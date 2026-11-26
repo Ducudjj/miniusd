@@ -1,20 +1,17 @@
 """검증 보고서 (사람이 읽는 요약)
 
 랙별 전력·슬롯 사용량, 서버 목록, check 결과, 작업 배정을 표로 정리한다.
-.usda / .obj 백엔드와 달리 stage를 직접 읽는다 (원래 variant 선택 같은 정보도 보여주기 위해).
+.usda / .obj 백엔드와 달리 장면 트리를 직접 읽는다.
 """
-from .compose import Stage
+from .scene import Stage
 from .diagnostics import Diagnostics
 from .evaluate import Evaluator
 from .validate import fmt, short
 
 
-def report(stage: Stage, ev: Evaluator, diags: Diagnostics, layer_stack) -> str:
+def report(stage: Stage, ev: Evaluator, diags: Diagnostics) -> str:
     g = ev.get
-    out = [f"Plenum validation report: {stage.root_file}", ""]
-    out.append("Layer stack (strong → weak within subLayers):")
-    for name, cat in layer_stack:
-        out.append(f"  {cat:<9} {name}")
+    out = [f"Plenum validation report: {stage.root_file}"]
 
     racks = [p for p in stage.walk() if "totalU" in p.resolved]
     if racks:
@@ -26,12 +23,10 @@ def report(stage: Stage, ev: Evaluator, diags: Diagnostics, layer_stack) -> str:
             power = f"power {fmt(used.v)}/{fmt(lim.v, lim.unit)}" if used and lim else "power ?"
             out.append(f"  {r.path:<18} {power:<22} slots {u}/{fmt(tot.v)}U   machines {len(ms)}")
             for c in ms:
-                p = stage.prims[c]
-                sel = ", ".join(f"{s}={v}" for s, v in p.selected.items())
                 st = g(c, "status")
                 slot, h = g(c, "slot"), g(c, "heightU")
                 hh = int(h.v) if h else 1
-                out.append(f"    {short(c):<8} {sel:<10} U{fmt(slot.v)}-{int(slot.v) + hh - 1:<4} "
+                out.append(f"    {short(c):<8} U{fmt(slot.v)}-{int(slot.v) + hh - 1:<4} "
                            f"draw {fmt(g(c, 'draw').v) if g(c, 'draw') else '?':<6} "
                            f"cores {fmt(g(c, 'cores').v) if g(c, 'cores') else '?':<4} "
                            f"status {st.v if st else '?'}")

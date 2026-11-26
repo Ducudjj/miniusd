@@ -1,13 +1,12 @@
 """AST(추상 구문 트리) 노드 정의.
 
 AST는 '언어 구조' 기준으로 나뉜다. 어떤 prim이 서버인지 랙인지는
-여기서 알 수 없다. 그건 composition 이후(reference를 해석한 뒤)에 정해진다.
+AST가 모른다. 그건 검증 단계에서 '가진 속성'을 보고 판단한다.
 
-    Layer           파일 하나 (subLayers, defaultPrim 포함)
-    PrimSpec        def/over/class 블록 하나
-    VariantSetSpec  variantSet "spec" = { "cpu" {...} "gpu" {...} }
-    Property        attribute 또는 relationship 한 줄
-    Expr            값: Literal / Name / Member / Call
+    Layer       파일 하나 (defaultPrim 포함)
+    PrimSpec    def / over 블록 하나
+    Property    attribute 또는 relationship 한 줄
+    Expr        값: Literal / Name / Member / Call
 """
 from dataclasses import dataclass, field
 
@@ -91,79 +90,37 @@ class Property:
 
 
 @dataclass
-class Reference:
-    asset: str               # "./classes/rack.usda"
-    prim_path: str | None    # "/Rack" 또는 None(=defaultPrim 사용)
-    loc: Loc
-
-
-@dataclass
-class VariantSpec:
-    name: str
-    loc: Loc
-    properties: list = field(default_factory=list)
-    children: list = field(default_factory=list)
-    variant_sets: list = field(default_factory=list)
-
-
-@dataclass
-class VariantSetSpec:
-    name: str
-    loc: Loc
-    variants: list = field(default_factory=list)   # list[VariantSpec]
-
-
-@dataclass
 class PrimSpec:
-    specifier: str           # "def" | "over" | "class"
+    specifier: str           # "def" | "over"
     type_name: str | None    # "Xform" ... 또는 None
     name: str
     loc: Loc
-    references: list = field(default_factory=list)          # list[Reference]
-    variant_selections: dict = field(default_factory=dict)  # set -> (variant, Loc)
-    variant_set_names: list = field(default_factory=list)   # variantSets = [...]
     properties: list = field(default_factory=list)
     children: list = field(default_factory=list)
-    variant_sets: list = field(default_factory=list)
 
 
 @dataclass
 class Layer:
     file: str
-    sublayers: list = field(default_factory=list)    # list[(asset, Loc)]
     default_prim: str | None = None
     prims: list = field(default_factory=list)
 
 
-# ---------- AST 출력 (--emit ast) ----------
+# ---------- AST 출력 (emit ast) ----------
 def dump_ast(layer: Layer) -> str:
     out = [f"Layer({layer.file})"]
-    if layer.sublayers:
-        out.append("  subLayers: " + ", ".join(a for a, _ in layer.sublayers))
     if layer.default_prim:
         out.append(f"  defaultPrim: {layer.default_prim}")
 
     def prim(p: PrimSpec, ind):
         t = f", {p.type_name}" if p.type_name else ""
         out.append(f"{ind}Prim({p.specifier}{t}, \"{p.name}\")")
-        for r in p.references:
-            out.append(f"{ind}  ├─ Metadata: references = {r.asset}{'<' + r.prim_path + '>' if r.prim_path else ''}")
-        for s, (v, _) in p.variant_selections.items():
-            out.append(f"{ind}  ├─ Metadata: variant {s} = \"{v}\"")
-        body(p, ind)
-
-    def body(node, ind):
-        for pr in node.properties:
+        for pr in p.properties:
             val = expr_to_str(pr.value) if pr.value is not None else "<none>"
             kind = "Relationship" if pr.is_rel else "Attribute"
             unit = f" [{pr.custom_data['unit']}]" if "unit" in pr.custom_data else ""
             out.append(f"{ind}  ├─ {kind}({pr.type_name}, {pr.name}, {val}){unit}")
-        for vs in node.variant_sets:
-            out.append(f"{ind}  ├─ VariantSet(\"{vs.name}\")")
-            for v in vs.variants:
-                out.append(f"{ind}  │   └─ Variant(\"{v.name}\")")
-                body(v, ind + "  │     ")
-        for c in node.children:
+        for c in p.children:
             prim(c, ind + "  ")
 
     for p in layer.prims:
