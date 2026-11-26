@@ -1,4 +1,4 @@
-"""Plenum: an OpenUSD-based functional configuration language for datacenters."""
-from .compiler import build, plan
+"""Plenum: an OpenUSD-based functional configuration language for datacenters (front end up to IR)."""
+from .compiler import compile_file, compile_text
 
-__all__ = ["build", "plan"]
+__all__ = ["compile_file", "compile_text"]
