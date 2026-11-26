@@ -1,7 +1,8 @@
 """명령줄 사용법 (프로젝트 루트에서 실행)
 
   python -m plenum build FILE.usda [-o OUT.ir]             # 1~4단계를 거쳐 IR을 출력
-  python -m plenum emit tokens|ast|symbols|ir FILE.usda    # 단계별 중간 결과 (1, 2, 3, 4)
+  python -m plenum emit tokens|tree|ast|symbols|ir FILE.usda   # 단계별 중간 결과
+      tokens: 1  tree: 2 (Lark 파스 트리)  ast: 2  symbols: 3  ir: 4
 """
 import argparse
 import sys
@@ -17,7 +18,7 @@ def main(argv=None):
     b.add_argument("file")
     b.add_argument("-o", "--output", help="write the IR to this file instead of stdout")
     e = sub.add_parser("emit", help="print the result of one compiler stage")
-    e.add_argument("stage", choices=["tokens", "ast", "symbols", "ir"])
+    e.add_argument("stage", choices=["tokens", "tree", "ast", "symbols", "ir"])
     e.add_argument("file")
     args = ap.parse_args(argv)
 
@@ -33,6 +34,8 @@ def main(argv=None):
     elif args.stage == "tokens":
         for t in r.tokens:
             print(f"{str(t.loc):<28} {t!r}")
+    elif args.stage == "tree":
+        print(r.tree.pretty(), end="")
     elif args.stage == "ast":
         print(dump_ast(r.layer))
     elif args.stage == "symbols":

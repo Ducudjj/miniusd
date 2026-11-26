@@ -236,3 +236,51 @@ def test_cli_build_reports_errors():
     from plenum.__main__ import main
     broken = os.path.join(EXAMPLES, "..", "errors", "broken.usda")
     assert main(["build", broken, "-o", os.devnull]) == 1
+
+
+# ---------------- Lark 문법 / 파서 ----------------
+def test_grammar_builds_as_lalr():
+    from plenum.grammar import get_lark
+    lark = get_lark()
+    assert lark.options.parser == "lalr"
+    names = {t.name for t in lark.terminals}
+    assert {"IDENT", "NUMBER", "STRING", "ASSET", "PATH", "DEF"} <= names
+
+
+def test_parse_tree_shape():
+    r = compile_text('def Xform "a" { int slot = 1 }', "t.usda")
+    assert not r.diags.items
+    prim = r.tree.children[0]
+    assert prim.data == "prim" and prim.children[0].data == "specifier"
+    assert "attribute" in r.tree.pretty()
+
+
+def test_parser_keeps_completed_item_before_error():
+    """오류 토큰 바로 앞에서 끝난 prim/속성은 버리지 않는다."""
+    d = Diagnostics()
+    layer = parse('def Xform "a" { custom int x = 1 }\n}\ndef Xform "b" {}', "t.usda", d)
+    assert d.codes() == ["P001"]
+    assert [p.name for p in layer.prims] == ["a", "b"]
+    assert layer.prims[0].properties[0].name == "x"
+
+
+def test_parser_unclosed_blocks_each_reported():
+    d = Diagnostics()
+    parse('def Xform "a" { variantSet "s" = { "x" { int slot = 1 ', "t.usda", d)
+    msgs = [x.message for x in d.items if x.code == "P002"]
+    assert len(msgs) == 3
+    assert 'variant "x"' in msgs[0] and 'variantSet "s"' in msgs[1] and 'prim "a"' in msgs[2]
+
+
+def test_lexer_unterminated_asset_and_path():
+    assert toks("asset a = @./x.usda")[1].codes() == ["L004"]
+    assert toks("rel t = </A/B")[1].codes() == ["L003"]
+    t, d = toks("int x = 1.2.3")
+    assert d.codes() == ["L005"] and t[-1] == "INT(0)"
+
+
+def test_cli_emit_tree(capsys):
+    from plenum.__main__ import main
+    assert main(["emit", "tree", os.path.join(EXAMPLES, "classes", "server.usda")]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("start") and "variant_set" in out

@@ -1,384 +1,216 @@
-"""2단계: 구문 분석 (Parser)
+"""2단계: 구문 분석 (Parser) - Lark LALR(1) 파서 + 오류 복구
 
-토큰 목록을 받아 문법에 맞는지 검사하고 AST(ast_nodes.py)를 만든다.
-재귀 하강(recursive descent) 방식: 문법 규칙 하나 = 메서드 하나.
-문법 전체는 docs/grammar.md 참고.
+문법은 grammar.lark에 있다. Lark의 LALR 파서가 토큰을 받아 파스 트리를 만들고,
+ast_builder.py가 그 트리를 AST로 바꾼다.
+
+Lark는 오류를 만나면 예외를 던지고 멈춘다. 한 번 실행으로 오류를 최대한 많이 보여주기 위해
+Lark의 '대화형 파서(interactive parser)'로 토큰을 하나씩 직접 넣으면서 오류 복구를 한다.
 
 오류 복구 두 가지:
-  1) 패닉 모드: 잘못된 줄을 만나면 오류를 기록하고, 다음 줄의 문장 시작
-     토큰(def, over, 타입 이름 등)이나 '}'까지 건너뛴 뒤 계속 읽는다.
-  2) 구 단위(phrase-level) 복구: 파일 끝까지 '}'가 없으면 오류를 기록하고
-     '}'가 있었던 것처럼 처리한다.
+  1) 패닉 모드 (P001): 오류를 기록하고
+       - 파서 스택을 '문장 경계'까지 되감는다. 문장 경계 = 'def'를 받을 수 있는 상태,
+         즉 파일 맨 위나 { ... } 본문 안에서 다음 항목이 시작될 수 있는 자리.
+         그 위에 쌓여 있던 '반쯤 읽은 문장'은 버린다.
+       - 토큰은 다음 줄의 문장 시작 토큰(def, over, 타입 이름 등)이나 '}'까지 건너뛴다.
+  2) 구 단위(phrase-level) 복구 (P002): 파일 끝까지 '}'가 없으면 오류를 기록하고
+     '}'가 있었던 것처럼 넣어 준다. 열린 블록마다 하나씩.
 """
-from .ast_nodes import (Call, Layer, Literal, Member, Name, PrimSpec, Property,
-                        Reference, VariantSetSpec, VariantSpec)
-from .diagnostics import Diagnostics
-from .lexer import Token, tokenize
+from lark import Token as LarkToken
+from lark import Tree
+from lark.exceptions import UnexpectedToken
+from lark.parsers.lalr_analysis import Shift
 
-STMT_START_KW = {"def", "over", "class", "variantSet", "rel", "uniform", "custom"}
+from .ast_builder import build_ast
+from .ast_nodes import Layer
+from .diagnostics import Diagnostics, Loc
+from .grammar import get_lark, is_keyword, string_terminals, terminal_for
+from .lexer import lex
 
+STMT_START = {"DEF", "OVER", "CLASS", "VARIANTSET", "REL", "UNIFORM", "CUSTOM", "IDENT"}
+VALUE_START = {"NUMBER", "STRING", "ASSET", "PATH", "LSQB"}
 
-class ParseError(Exception):
-    pass
+TERM_NAMES = {
+    "IDENT": "name", "STRING": "string", "NUMBER": "number",
+    "ASSET": "asset path like @./file.usda@", "PATH": "prim path like </A/B>",
+    "$END": "end of file",
+}
+ORDER = ["LBRACE", "RBRACE", "LPAR", "RPAR", "LSQB", "RSQB", "EQUAL", "COMMA", "DOT",
+         "DEF", "OVER", "CLASS", "STRING", "IDENT", "ASSET", "PATH", "NUMBER", "$END"]
 
 
 class Parser:
-    def __init__(self, tokens: list[Token], filename: str, diags: Diagnostics):
+    def __init__(self, tokens: list[LarkToken], filename: str, diags: Diagnostics, text: str = ""):
         self.toks = tokens
-        self.i = 0
         self.file = filename
         self.diags = diags
+        self.text = text
+        self.rbrace = terminal_for("}")
 
-    # --- 토큰 도우미 ---
-    @property
-    def cur(self) -> Token:
-        return self.toks[self.i]
+    # ---------------- 전체 흐름 ----------------
+    def parse_tree(self) -> Tree:
+        ip = get_lark().parse_interactive("")
+        states = ip.parser_state.parse_conf.parse_table.states
+        self.ip, self.states = ip, states
+        i, last_fail = 0, None
+        n = len(self.toks)
+        while i < n:
+            tok = self.toks[i]
+            try:
+                ip.feed_token(tok)
+                i += 1
+            except UnexpectedToken as e:
+                if last_fail == i:
+                    i += 1               # 같은 토큰에서 두 번 실패: 조용히 버리고 진행 (무한 반복 방지)
+                    continue
+                last_fail = i
+                self.report(tok, e.expected)
+                self.unwind()
+                i = self.sync(i)
+        return self.finish()
 
-    def look(self, k=1) -> Token:
-        return self.toks[min(self.i + k, len(self.toks) - 1)]
+    def finish(self) -> Tree:
+        """파일 끝: 닫히지 않은 블록마다 P002 후 '}'를 넣는다."""
+        eof = self.eof_token()
+        reported_eof = False
+        for _ in range(10_000):
+            try:
+                return self.ip.feed_eof(eof)
+            except UnexpectedToken as e:
+                if self.rbrace in self.ip.accepts():
+                    label = self.open_block_label()
+                    self.diags.error("P002", f"expected '}}' to close {label}", self.loc(eof))
+                    self.ip.feed_token(LarkToken.new_borrow_pos(self.rbrace, "}", eof))
+                elif not reported_eof:
+                    reported_eof = True
+                    self.report(eof, e.expected)
+                    self.unwind()
+                else:
+                    break
+        return Tree("start", [])
 
-    def at(self, kind, value=None) -> bool:
-        t = self.cur
-        return t.kind == kind and (value is None or t.value == value)
+    # ---------------- 오류 복구 ----------------
+    def shifts_def(self, state) -> bool:
+        act = self.states[state].get("DEF")
+        return act is not None and act[0] is Shift
 
-    def at_punct(self, ch):
-        return self.at("PUNCT", ch)
+    def unwind(self):
+        """반쯤 읽은 문장을 버리고, 다음 항목을 받을 수 있는 상태까지 스택을 되감는다.
 
-    def next(self) -> Token:
-        t = self.cur
-        if t.kind != "EOF":
-            self.i += 1
-        return t
+        먼저 '여기서 def가 온다면?'을 복사본으로 시험해 본다. 성공하면 스택 위의 문장은
+        사실 완성된 것이므로(예: int x = 1 다음에 엉뚱한 토큰) 버리지 않고 끝까지 줄여(reduce) 둔다.
+        """
+        ps = self.ip.parser_state
+        trial = ps.copy()
+        try:
+            trial.feed_token(LarkToken("DEF", "def"))
+            trial.state_stack.pop()
+            trial.value_stack.pop()
+            self.ip.parser_state = trial
+            return
+        except UnexpectedToken:
+            pass
+        while len(ps.state_stack) > 1 and not self.shifts_def(ps.state_stack[-1]):
+            ps.state_stack.pop()
+            ps.value_stack.pop()
 
-    def expect(self, kind, value=None, what=None) -> Token:
-        if self.at(kind, value):
-            return self.next()
-        want = what or (f"'{value}'" if value else kind.lower())
-        self.fail(f"expected {want}, got {self.describe(self.cur)}")
+    def sync(self, i) -> int:
+        """패닉 모드: 다음 줄의 문장 시작이나 '}'까지 토큰을 건너뛴다."""
+        err_line = self.toks[i].line
+        while i < len(self.toks):
+            t = self.toks[i]
+            if t.type == self.rbrace:
+                return i
+            if t.line > err_line and t.type in STMT_START:
+                return i
+            i += 1
+        return i
 
-    def fail(self, msg, tok=None):
-        tok = tok or self.cur
-        self.diags.error("P001", msg, tok.loc)
-        raise ParseError()
+    def open_block_label(self) -> str:
+        """값 스택에서 아직 닫히지 않은 가장 안쪽 '{'를 찾아 무엇의 블록인지 말한다."""
+        vs = self.ip.parser_state.value_stack
+        closed = 0                      # 위에서 이미 짝이 맞은 '}' 개수
+        for k in range(len(vs) - 1, -1, -1):
+            v = vs[k]
+            if is_tok(v, "RBRACE"):
+                closed += 1
+                continue
+            if not is_tok(v, "LBRACE"):
+                continue
+            if closed:
+                closed -= 1
+                continue
+            before = vs[:k]
+            b1 = before[-1] if before else None
+            if is_tok(b1, "EQUAL"):
+                if len(before) >= 3 and is_tok(before[-3], "VARIANTSET"):
+                    return f'variantSet "{before[-2].value}" (opened at line {before[-3].line})'
+                return f"dictionary (opened at line {v.line})"
+            # prim 머리: specifier [타입] "이름" [(메타데이터)]
+            head = before[-4:]
+            for j in range(len(head) - 1, -1, -1):
+                if isinstance(head[j], Tree) and head[j].data == "specifier":
+                    name = next((x.value for x in head[j:] if is_tok(x, "STRING")), "?")
+                    return f'prim "{name}" (opened at line {head[j].children[0].line})'
+            if is_tok(b1, "STRING"):
+                return f'variant "{b1.value}" (opened at line {v.line})'
+            return f"block (opened at line {v.line})"
+        return "block"
 
-    @staticmethod
-    def describe(t: Token):
-        if t.kind == "EOF":
-            return "end of file"
-        if t.kind == "PUNCT":
-            return f"'{t.value}'"
-        return f"{t.kind.lower()} '{t.value}'"
+    # ---------------- 메시지 ----------------
+    def report(self, tok, expected):
+        self.diags.error("P001", f"expected {describe_expected(expected)}, got {describe(tok)}", self.loc(tok))
 
-    def sync(self, err_line):
-        """패닉 모드 복구: 다음 문장 시작점까지 건너뛴다."""
-        while not self.at("EOF"):
-            t = self.cur
-            if t.kind == "PUNCT" and t.value == "}":
-                return
-            if t.loc.line > err_line and (
-                    (t.kind == "KW" and t.value in STMT_START_KW) or t.kind == "IDENT"):
-                return
-            self.next()
+    def loc(self, tok) -> Loc:
+        return Loc(self.file, tok.line or 1, tok.column or 0)
 
-    # --- layer := [layer_meta] { prim } ---
+    def eof_token(self) -> LarkToken:
+        lines = self.text.split("\n")
+        return LarkToken("$END", "", len(self.text), len(lines), len(lines[-1]) + 1)
+
+    # ---------------- 공개 API ----------------
     def parse_layer(self) -> Layer:
-        layer = Layer(self.file)
-        if self.at_punct("("):
-            try:
-                self.parse_layer_meta(layer)
-            except ParseError:
-                self.sync(self.cur.loc.line)
-        while not self.at("EOF"):
-            if self.at("KW") and self.cur.value in ("def", "over", "class"):
-                err_line = self.cur.loc.line
-                try:
-                    layer.prims.append(self.parse_prim())
-                except ParseError:
-                    self.sync(err_line)
-                    if self.at_punct("}"):
-                        self.next()   # 최상위에 남은 '}'는 버림
-            else:
-                t = self.cur
-                self.diags.error("P001", f"expected 'def', 'over' or 'class', got {self.describe(t)}", t.loc)
-                self.next()
-                self.sync(t.loc.line)
-        return layer
+        return build_ast(self.parse_tree(), self.file, self.diags)
 
-    def parse_layer_meta(self, layer: Layer):
-        self.expect("PUNCT", "(")
-        while not self.at_punct(")"):
-            if self.at("EOF"):
-                self.fail("expected ')' to close layer metadata")
-            key = self.expect("IDENT", what="metadata name")
-            self.expect("PUNCT", "=")
-            if key.value == "subLayers":
-                self.expect("PUNCT", "[")
-                while not self.at_punct("]"):
-                    a = self.expect("ASSET", what="asset path like @./file.usda@")
-                    layer.sublayers.append((a.value, a.loc))
-                    if self.at_punct(","):
-                        self.next()
-                self.next()
-            elif key.value == "defaultPrim":
-                layer.default_prim = self.expect("STRING").value
-            else:
-                self.parse_meta_value()   # doc 등은 읽고 무시
-            self.skip_separators()
-        self.next()
 
-    # --- prim := ('def'|'over'|'class') [TYPE] STRING [prim_meta] '{' { item } '}' ---
-    def parse_prim(self) -> PrimSpec:
-        spec_tok = self.next()
-        type_name = None
-        if self.at("IDENT"):
-            type_name = self.next().value
-        name = self.expect("STRING", what="prim name in quotes").value
-        prim = PrimSpec(spec_tok.value, type_name, name, spec_tok.loc)
-        if self.at_punct("("):
-            self.parse_prim_meta(prim)
-        self.expect("PUNCT", "{")
-        self.parse_body(prim, f'prim "{name}"', spec_tok)
-        return prim
+def is_tok(x, term) -> bool:
+    return isinstance(x, LarkToken) and x.type == term
 
-    def parse_body(self, node, label, open_tok):
-        """'{' 다음부터 짝이 맞는 '}'까지. node는 PrimSpec 또는 VariantSpec."""
-        while not self.at_punct("}"):
-            if self.at("EOF"):
-                # 구 단위 복구: 빠진 '}'를 넣은 것으로 간주
-                self.diags.error("P002", f"expected '}}' to close {label} (opened at line {open_tok.loc.line})",
-                                 self.cur.loc)
-                return
-            err_line = self.cur.loc.line
-            try:
-                self.parse_item(node)
-            except ParseError:
-                self.sync(err_line)
-        self.next()
 
-    def parse_item(self, node):
-        t = self.cur
-        if t.kind == "KW" and t.value in ("def", "over", "class"):
-            node.children.append(self.parse_prim())
-        elif t.kind == "KW" and t.value == "variantSet":
-            node.variant_sets.append(self.parse_variant_set())
-        elif t.kind == "KW" and t.value == "rel":
-            node.properties.append(self.parse_rel())
-        elif t.kind == "KW" and t.value in ("uniform", "custom"):
-            self.next()
-            if self.at("KW") and self.cur.value in ("uniform", "custom"):
-                self.next()    # 'custom uniform double x'처럼 둘 다 쓴 경우
-            if self.at("KW", "rel"):
-                node.properties.append(self.parse_rel())
-            else:
-                p = self.parse_attribute()
-                p.uniform = t.value == "uniform"
-                p.custom = t.value == "custom"
-                node.properties.append(p)
-        elif t.kind == "IDENT":
-            node.properties.append(self.parse_attribute())
-        else:
-            self.fail(f"unexpected {self.describe(t)} in prim body")
+def describe(t: LarkToken) -> str:
+    if t.type == "$END":
+        return "end of file"
+    if t.type in string_terminals() and not is_keyword(t.type):
+        return f"'{t.value}'"
+    if is_keyword(t.type):
+        return f"kw '{t.value}'"
+    if t.type == "NUMBER":
+        return f"{'float' if isinstance(t.value, float) else 'int'} '{t.value}'"
+    return f"{t.type.lower()} '{t.value}'"
 
-    # --- prim_meta := '(' { [listop] IDENT '=' value } ')' ---
-    def parse_prim_meta(self, prim: PrimSpec):
-        self.expect("PUNCT", "(")
-        while not self.at_punct(")"):
-            if self.at("EOF"):
-                self.fail("expected ')' to close prim metadata")
-            if self.at("KW") and self.cur.value in ("prepend", "append", "add", "delete"):
-                self.next()
-            key = self.expect("IDENT", what="metadata name")
-            self.expect("PUNCT", "=")
-            if key.value == "references":
-                prim.references.extend(self.parse_references())
-            elif key.value == "variants":
-                prim.variant_selections.update(self.parse_variant_selections())
-            elif key.value == "variantSets":
-                v = self.parse_meta_value()
-                names = v.value if v.kind == "list" else [v]
-                prim.variant_set_names.extend(n.value for n in names)
-            else:
-                self.parse_meta_value()
-            self.skip_separators()
-        self.next()
 
-    def parse_references(self):
-        def one():
-            a = self.expect("ASSET", what="asset path like @./file.usda@")
-            path = self.next().value if self.at("PATH") else None
-            return Reference(a.value, path, a.loc)
-        if self.at_punct("["):
-            self.next()
-            refs = []
-            while not self.at_punct("]"):
-                refs.append(one())
-                if self.at_punct(","):
-                    self.next()
-            self.next()
-            return refs
-        return [one()]
+def describe_expected(expected) -> str:
+    exp = set(expected)
+    if VALUE_START <= exp:
+        return "value"
+    if {"DEF", "OVER", "CLASS"} <= exp:
+        if "RBRACE" in exp:
+            return "a prim, variantSet, property or '}'"
+        return "'def', 'over' or 'class'"
+    lits = string_terminals()
 
-    def parse_variant_selections(self):
-        """variants = { string spec = "cpu" }  또는 슬라이드 형식 { size = "large" }"""
-        self.expect("PUNCT", "{")
-        sel = {}
-        while not self.at_punct("}"):
-            if self.at("IDENT") and self.look().kind == "IDENT":
-                self.next()   # 'string' 타입 이름
-            key = self.expect("IDENT", what="variant set name")
-            self.expect("PUNCT", "=")
-            val = self.expect("STRING", what="variant name in quotes")
-            sel[key.value] = (val.value, val.loc)
-            self.skip_separators()
-        self.next()
-        return sel
+    def name(term):
+        if term in lits:
+            return f"'{lits[term]}'"
+        return TERM_NAMES.get(term, term.lower())
 
-    def parse_meta_value(self):
-        """메타데이터 값 (dict 포함). 대부분 읽고 버리지만 customData는 사용."""
-        if self.at_punct("{"):
-            self.next()
-            d = {}
-            while not self.at_punct("}"):
-                if self.at("EOF"):
-                    self.fail("expected '}' to close dictionary")
-                if self.at("IDENT") and self.look().kind == "IDENT":
-                    self.next()
-                key = self.expect("IDENT", what="dictionary key")
-                self.expect("PUNCT", "=")
-                d[key.value] = self.parse_meta_value()
-                self.skip_separators()
-            self.next()
-            return Literal("dict", d, self.cur.loc)
-        if self.at("ASSET"):
-            a = self.next()
-            if self.at("PATH"):
-                self.next()
-            return Literal("asset", a.value, a.loc)
-        if self.at("IDENT"):
-            t = self.next()
-            return Literal("string", t.value, t.loc)
-        return self.parse_expr()
-
-    def skip_separators(self):
-        while self.at_punct(",") or self.at_punct(";"):
-            self.next()
-
-    # --- variant_set := 'variantSet' STRING '=' '{' { STRING '{' { item } '}' } '}' ---
-    def parse_variant_set(self) -> VariantSetSpec:
-        kw = self.next()
-        name = self.expect("STRING", what="variant set name").value
-        vs = VariantSetSpec(name, kw.loc)
-        self.expect("PUNCT", "=")
-        self.expect("PUNCT", "{")
-        while not self.at_punct("}"):
-            if self.at("EOF"):
-                self.diags.error("P002", f"expected '}}' to close variantSet \"{name}\"", self.cur.loc)
-                return vs
-            vt = self.expect("STRING", what="variant name in quotes")
-            v = VariantSpec(vt.value, vt.loc)
-            open_tok = self.expect("PUNCT", "{")
-            self.parse_body(v, f'variant "{vt.value}"', open_tok)
-            vs.variants.append(v)
-        self.next()
-        return vs
-
-    # --- attribute := TYPE IDENT ['=' expr] [attr_meta] ---
-    def parse_attribute(self) -> Property:
-        ttok = self.expect("IDENT", what="type name")
-        type_name = ttok.value
-        if self.at_punct("[") and self.look().kind == "PUNCT" and self.look().value == "]":
-            self.next(); self.next()
-            type_name += "[]"
-        name = self.expect("IDENT", what="attribute name")
-        value = None
-        if self.at_punct("="):
-            self.next()
-            value = self.parse_expr()
-        prop = Property(type_name, name.value, value, ttok.loc)
-        if self.at_punct("("):
-            self.parse_attr_meta(prop)
-        return prop
-
-    def parse_attr_meta(self, prop: Property):
-        self.expect("PUNCT", "(")
-        while not self.at_punct(")"):
-            if self.at("EOF"):
-                self.fail("expected ')' to close attribute metadata")
-            key = self.expect("IDENT", what="metadata name")
-            self.expect("PUNCT", "=")
-            v = self.parse_meta_value()
-            if key.value == "customData" and v.kind == "dict":
-                for k, lit in v.value.items():
-                    prop.custom_data[k] = lit.value
-            self.skip_separators()
-        self.next()
-
-    # --- relationship := 'rel' IDENT ['=' PATH | '[' PATH,... ']'] ---
-    def parse_rel(self) -> Property:
-        kw = self.next()
-        name = self.expect("IDENT", what="relationship name")
-        value = None
-        if self.at_punct("="):
-            self.next()
-            if self.at_punct("["):
-                value = self.parse_expr()
-            else:
-                p = self.expect("PATH", what="target path like </A/B>")
-                value = Literal("path", p.value, p.loc)
-        return Property("rel", name.value, value, kw.loc, is_rel=True)
-
-    # --- expr := literal | IDENT '(' args ')' | IDENT '.' IDENT | IDENT ---
-    def parse_expr(self):
-        t = self.cur
-        if t.kind == "INT":
-            self.next(); return Literal("int", t.value, t.loc)
-        if t.kind == "FLOAT":
-            self.next(); return Literal("float", t.value, t.loc)
-        if t.kind == "STRING":
-            self.next(); return Literal("string", t.value, t.loc)
-        if t.kind == "PATH":
-            self.next(); return Literal("path", t.value, t.loc)
-        if t.kind == "ASSET":
-            self.next(); return Literal("asset", t.value, t.loc)
-        if t.kind == "KW" and t.value in ("true", "false"):
-            self.next(); return Literal("bool", t.value == "true", t.loc)
-        if t.kind == "PUNCT" and t.value in "([":
-            close = ")" if t.value == "(" else "]"
-            self.next()
-            items = []
-            while not self.at_punct(close):
-                if self.at("EOF"):
-                    self.fail(f"expected '{close}'")
-                items.append(self.parse_expr())
-                if self.at_punct(","):
-                    self.next()
-                elif not self.at_punct(close):
-                    self.fail(f"expected ',' or '{close}', got {self.describe(self.cur)}")
-            self.next()
-            return Literal("tuple" if close == ")" else "list", items, t.loc)
-        if t.kind == "IDENT":
-            self.next()
-            if self.at_punct("("):            # 함수 호출 (Plenum 확장)
-                self.next()
-                args = []
-                while not self.at_punct(")"):
-                    if self.at("EOF"):
-                        self.fail("expected ')' to close function call")
-                    args.append(self.parse_expr())
-                    if self.at_punct(","):
-                        self.next()
-                    elif not self.at_punct(")"):
-                        self.fail(f"expected ',' or ')', got {self.describe(self.cur)}")
-                self.next()
-                return Call(t.value, args, t.loc)
-            if self.at_punct("."):            # children.draw
-                self.next()
-                attr = self.expect("IDENT", what="attribute name after '.'")
-                return Member(t.value, attr.value, t.loc)
-            return Name(t.value, t.loc)
-        self.fail(f"expected value, got {self.describe(t)}")
+    terms = sorted(exp, key=lambda t: (ORDER.index(t) if t in ORDER else len(ORDER), t))
+    names = [name(t) for t in terms]
+    if len(names) > 5:
+        names = names[:5] + ["..."]
+    if len(names) == 1:
+        return names[0]
+    return ", ".join(names[:-1]) + " or " + names[-1]
 
 
 def parse(text: str, filename: str, diags: Diagnostics) -> Layer:
-    tokens = tokenize(text, filename, diags)
-    return Parser(tokens, filename, diags).parse_layer()
+    return Parser(lex(text, filename, diags), filename, diags, text).parse_layer()

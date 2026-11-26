@@ -4,7 +4,8 @@
 
 miniUSD 파일 하나를 읽어 **IR(파일 단위 opinion 기록 목록)까지** 만드는 컴파일러 프런트엔드.
 Lexer → Parser → Semantic → IR의 4단계로 이루어진다.
-Python 3.10 이상, 외부 라이브러리 없음 (테스트만 pytest).
+lexer와 parser는 [Lark](https://github.com/lark-parser/lark)로 만들었다. 문법은 `plenum/grammar.lark` 한 파일에 있다.
+Python 3.10 이상, 의존성은 `lark` (테스트는 `pytest`).
 
 > 이 브랜치(`ir-only`)는 목표를 IR 생성까지로 좁힌 버전이다. composition, 평가, 검증,
 > 최적화, 백엔드(.usda/.obj) 단계는 `main` 브랜치에 있다.
@@ -16,6 +17,8 @@ Python 3.10 이상, 외부 라이브러리 없음 (테스트만 pytest).
 프로젝트 루트(이 README가 있는 폴더)에서 실행한다.
 
 ```bash
+pip install -r requirements.txt     # lark, pytest
+
 # 파일 하나를 IR로 컴파일 (표준 출력 또는 -o 파일)
 python -m plenum build examples/datacenter/classes/server.usda
 python -m plenum build examples/datacenter/ops.usda -o ops.ir
@@ -25,6 +28,7 @@ python -m plenum build examples/errors/broken.usda -o /dev/null
 
 # 단계별 중간 결과
 python -m plenum emit tokens  examples/datacenter/ops.usda              # 1
+python -m plenum emit tree    examples/datacenter/classes/server.usda   # 2 (Lark 파스 트리)
 python -m plenum emit ast     examples/datacenter/classes/server.usda   # 2
 python -m plenum emit symbols examples/datacenter/classes/server.usda   # 3
 python -m plenum emit ir      examples/datacenter/classes/server.usda   # 4
@@ -49,10 +53,13 @@ print(r.dump())
 
 ```
 plenum/
+  grammar.lark       문법 원본 (Lark 형식: 터미널 = 토큰 규칙, 규칙 = 구문 규칙)
+  grammar.py         grammar.lark로 Lark 객체(LALR + basic lexer)를 만듦
   diagnostics.py     오류·경고 모음
-  lexer.py           1. 어휘 분석
+  lexer.py           1. 어휘 분석 (Lark lexer + 값 변환 + L 오류)
+  parser.py          2. 구문 분석 (Lark LALR 대화형 파서 + 오류 복구)
+  ast_builder.py     2. Lark 파스 트리 → AST (Lark Transformer)
   ast_nodes.py       2. AST 노드 정의 + 출력
-  parser.py          2. 구문 분석 (재귀 하강 + 오류 복구)
   semantic.py        3. 의미 분석 (파일 단위, 경로 기반 심볼 테이블, 스키마)
   ir.py              4. IR 생성 (AST → 파일별 opinion 기록)
   compiler.py        파이프라인 드라이버 (compile_file / compile_text)
@@ -63,7 +70,7 @@ docs/grammar.md       문법(EBNF), 토큰, 타입, 내장함수
 docs/LLM_USAGE.md     LLM 사용 기록
 ```
 
-**읽는 순서 추천:** `examples/slides` → `lexer.py` → `parser.py` → `semantic.py` → `ir.py`.
+**읽는 순서 추천:** `examples/slides` → `grammar.lark` → `lexer.py` → `parser.py` → `ast_builder.py` → `semantic.py` → `ir.py`.
 각 파일 맨 위 설명(docstring)에 그 단계의 역할과 핵심 아이디어를 적어 두었다.
 
 ---
@@ -71,13 +78,15 @@ docs/LLM_USAGE.md     LLM 사용 기록
 ## 3. 단계별 설명
 
 ### 1. Lexer (`lexer.py`)
-문자를 하나씩 읽어 토큰으로 자른다. 토큰마다 줄·열을 기억해서 모든 오류 메시지가 위치를 가리킨다.
-`@...@`는 ASSET, `<...>`는 PATH, `check:power`처럼 콜론으로 이어진 이름은 IDENT 하나. `"""..."""` 문자열도 읽는다.
-오류 복구: 닫히지 않은 문자열(L001)은 줄 끝에서 끝난 것으로 보고 토큰을 만든다. 토큰을 버리면 파서가 엉뚱한 오류를 연달아 내기 때문.
+토큰 규칙은 `grammar.lark`의 터미널(IDENT, NUMBER, STRING, ASSET, PATH, 키워드, 기호)이다. Lark의 basic lexer(`Lark.lex()`)가 문자열을 토큰으로 자르고, `lexer.py`는 그 결과를 한 번 훑으며 값을 바꾼다(따옴표·`@`·`<>` 벗기기, 이스케이프 풀기, 숫자를 int/float로).
+토큰마다 줄·열을 기억해서 모든 오류 메시지가 위치를 가리킨다. `check:power`처럼 콜론으로 이어진 이름은 IDENT 하나. `"""..."""` 문자열도 읽는다.
+오류 복구: 문자열·경로·asset 터미널은 닫는 문자가 없어도 매치되게, 알 수 없는 문자는 `BAD_CHAR`(우선순위 최하)로 매치되게 문법을 짰다. 그래서 Lark lexer는 멈추지 않고, `lexer.py`가 L001–L005를 기록한다. 닫히지 않은 문자열(L001)은 줄 끝에서 끝난 것으로 보고 토큰을 살린다. 토큰을 버리면 파서가 엉뚱한 오류를 연달아 내기 때문.
 
-### 2. Parser (`parser.py`)
-재귀 하강 파서: `docs/grammar.md`의 규칙 하나가 메서드 하나. 결과 AST는 언어 구조 기준(Layer, PrimSpec, VariantSetSpec, Property, Expr)이다.
-오류 복구: 패닉 모드(다음 줄의 문장 시작까지 건너뜀) + 구 단위 복구(파일 끝까지 `}`가 없으면 있었던 것처럼 처리).
+### 2. Parser (`parser.py`, `ast_builder.py`)
+Lark의 LALR(1) 파서가 `grammar.lark`의 규칙으로 파스 트리(`emit tree`)를 만들고, Lark Transformer(`ast_builder.py`)가 그 트리를 AST로 바꾼다. AST는 **언어 구조 기준**(Layer, PrimSpec, VariantSetSpec, Property, Expr)이다.
+오류 복구: Lark는 오류에서 멈추므로, 대화형 파서(interactive parser)에 토큰을 하나씩 넣으며 직접 복구한다.
+- 패닉 모드(P001): 파서 스택을 문장 경계(`def`를 받을 수 있는 상태)까지 되감아 반쯤 읽은 문장을 버리고, 다음 줄의 문장 시작이나 `}`까지 토큰을 건너뛴다. 오류 직전에 이미 완성된 항목은 버리지 않는다.
+- 구 단위 복구(P002): 파일 끝까지 `}`가 없으면 열린 블록마다 오류를 기록하고 `}`가 있었던 것처럼 넣는다.
 
 ### 3. Semantic (`semantic.py`)
 **경로 기반 심볼 테이블:** 파일의 모든 prim·속성을 전체 경로(`/R/s.slot`)로 등록한다. 같은 경로가 두 번이면 중복(E104, E109). variant 본문은 `/Server{spec=gpu}.draw`처럼 별도 이름공간.

@@ -1,21 +1,34 @@
-"""1단계: 어휘 분석 (Lexer)
+"""1단계: 어휘 분석 (Lexer) - Lark의 basic lexer 사용
 
-입력 문자열을 토큰 목록으로 바꾼다. 각 토큰은 줄·열 번호를 기억한다.
+토큰 규칙은 grammar.lark의 터미널 정의에 있다. 여기서는 Lark.lex()가 잘라 준
+토큰을 한 번 훑으면서 다음 일을 한다.
+
+  1) 값 변환: STRING은 따옴표를 벗기고 이스케이프를 풀고, ASSET/PATH는 @ @ / < >를 벗기고,
+     NUMBER는 int 또는 float로 바꾼다.
+  2) 오류 기록 (멈추지 않고 계속 읽는다):
+       L001 닫히지 않은 문자열   → 줄 끝에서 끝난 것으로 보고 토큰은 살린다
+            (토큰을 버리면 parser가 엉뚱한 오류를 연달아 내기 때문)
+       L002 알 수 없는 문자      → BAD_CHAR 토큰을 버린다
+       L003 닫히지 않은 경로 <   → 토큰을 버린다
+       L004 닫히지 않은 asset @ → 토큰을 버린다
+       L005 잘못된 숫자 (1.2.3)  → 0으로 바꿔 토큰은 살린다
 
     int slot = 1          ->  IDENT(int) IDENT(slot) '=' INT(1)
     @./rack.usda@         ->  ASSET(./rack.usda)
     </DC/Room1/A1>        ->  PATH(/DC/Room1/A1)
 
-'#'부터 줄 끝까지는 주석이다. (첫 줄의 '#usda 1.0' 헤더도 주석처럼 버린다.)
-오류(닫히지 않은 문자열 등)를 만나면 기록하고 다음 문자부터 계속 읽는다.
+결과는 두 가지 모양으로 쓸 수 있다.
+  lex()      : Lark Token 목록 (parser에 그대로 넣는다)
+  tokenize() : 사람이 읽기 좋은 Token 목록 + EOF (emit tokens, 테스트)
 """
 from dataclasses import dataclass
 
-from .diagnostics import Diagnostics, Loc
+from lark import Token as LarkToken
 
-KEYWORDS = {"def", "over", "class", "rel", "uniform", "custom",
-            "variantSet", "true", "false", "prepend", "append", "add", "delete"}
-PUNCT = set("(){}[]=,.;")
+from .diagnostics import Diagnostics, Loc
+from .grammar import get_lark, is_keyword, string_terminals
+
+SKIP = {"WS", "COMMENT"}
 
 
 @dataclass
@@ -32,159 +45,99 @@ class Token:
         return f"{self.kind}({self.value})"
 
 
-class Lexer:
-    def __init__(self, text: str, filename: str, diags: Diagnostics):
-        self.text = text
-        self.file = filename
-        self.diags = diags
-        self.pos = 0
-        self.line = 1
-        self.col = 1
-
-    # --- 문자 단위 도우미 ---
-    def peek(self, k=0):
-        i = self.pos + k
-        return self.text[i] if i < len(self.text) else ""
-
-    def advance(self):
-        ch = self.text[self.pos]
-        self.pos += 1
-        if ch == "\n":
-            self.line += 1
-            self.col = 1
+def lex(text: str, filename: str, diags: Diagnostics) -> list[LarkToken]:
+    out = []
+    for t in get_lark().lex(text, dont_ignore=True):
+        if t.type in SKIP:
+            continue
+        loc = Loc(filename, t.line, t.column)
+        raw = str(t)
+        if t.type == "BAD_CHAR":
+            diags.error("L002", f"unexpected character '{raw}'", loc)
+            continue
+        if t.type == "STRING":
+            value = decode_string(raw, loc, diags)
+        elif t.type == "ASSET":
+            if len(raw) < 2 or not raw.endswith("@"):
+                diags.error("L004", "unterminated asset path", loc)
+                continue
+            value = raw[1:-1]
+        elif t.type == "PATH":
+            if not raw.endswith(">"):
+                diags.error("L003", "unterminated prim path", loc)
+                continue
+            value = raw[1:-1]
+        elif t.type == "NUMBER":
+            value = decode_number(raw, loc, diags)
         else:
-            self.col += 1
-        return ch
+            value = raw
+        out.append(LarkToken.new_borrow_pos(t.type, value, t))
+    return out
 
-    def loc(self):
-        return Loc(self.file, self.line, self.col)
 
-    # --- 메인 루프 ---
-    def tokenize(self) -> list[Token]:
-        tokens = []
-        while self.pos < len(self.text):
-            ch = self.peek()
-            if ch in " \t\r\n":
-                self.advance()
-            elif ch == "#":                       # 주석: 줄 끝까지 버림
-                while self.peek() not in ("", "\n"):
-                    self.advance()
-            elif ch == '"' or ch == "'":
-                tok = self.read_string()
-                if tok:
-                    tokens.append(tok)
-            elif ch == "@":
-                tok = self.read_delimited("@", "@", "ASSET", "L004", "asset path")
-                if tok:
-                    tokens.append(tok)
-            elif ch == "<":
-                tok = self.read_delimited("<", ">", "PATH", "L003", "prim path")
-                if tok:
-                    tokens.append(tok)
-            elif ch.isdigit() or (ch in "-+." and self.peek(1).isdigit()):
-                tokens.append(self.read_number())
-            elif ch.isalpha() or ch == "_":
-                tokens.append(self.read_ident())
-            elif ch in PUNCT:
-                loc = self.loc()
-                tokens.append(Token("PUNCT", self.advance(), loc))
-            else:
-                loc = self.loc()
-                self.diags.error("L002", f"unexpected character '{ch}'", loc)
-                self.advance()
-        tokens.append(Token("EOF", None, self.loc()))
-        return tokens
-
-    def read_string(self):
-        loc = self.loc()
-        if self.peek() == '"' and self.peek(1) == '"' and self.peek(2) == '"':
-            return self.read_triple_string(loc)     # usdcat이 쓰는 doc = """..."""
-        quote = self.advance()
-        chars = []
-        while True:
-            ch = self.peek()
-            if ch == "" or ch == "\n":
-                # 복구: 줄 끝에서 문자열이 끝난 것으로 보고 토큰을 만든다
-                # (토큰을 버리면 parser가 엉뚱한 오류를 연달아 내기 때문)
-                self.diags.error("L001", "unterminated string literal", loc)
-                return Token("STRING", "".join(chars), loc)
-            self.advance()
-            if ch == quote:
-                return Token("STRING", "".join(chars), loc)
-            if ch == "\\" and self.peek():
-                esc = self.advance()
-                chars.append({"n": "\n", "t": "\t"}.get(esc, esc))
-            else:
-                chars.append(ch)
-
-    def read_triple_string(self, loc):
-        for _ in range(3):
-            self.advance()
-        start = self.pos
-        while self.pos < len(self.text):
-            if self.text.startswith('"""', self.pos):
-                value = self.text[start:self.pos]
-                for _ in range(3):
-                    self.advance()
-                return Token("STRING", value, loc)
-            self.advance()
-        self.diags.error("L001", "unterminated triple-quoted string", loc)
-        return Token("STRING", self.text[start:], loc)
-
-    def read_delimited(self, open_ch, close_ch, kind, code, what):
-        loc = self.loc()
-        self.advance()  # 여는 문자
-        chars = []
-        while True:
-            ch = self.peek()
-            if ch == "" or ch == "\n":
-                self.diags.error(code, f"unterminated {what}", loc)
-                return None
-            self.advance()
-            if ch == close_ch:
-                return Token(kind, "".join(chars), loc)
+def decode_string(raw: str, loc: Loc, diags: Diagnostics) -> str:
+    if raw.startswith('"""'):                       # usdcat이 쓰는 doc = """..."""
+        if len(raw) >= 6 and raw.endswith('"""'):
+            return raw[3:-3]
+        diags.error("L001", "unterminated triple-quoted string", loc)
+        return raw[3:]
+    quote = raw[0]
+    closed = len(raw) >= 2 and raw.endswith(quote) and not _escaped_end(raw)
+    if not closed:
+        diags.error("L001", "unterminated string literal", loc)
+    body = raw[1:-1] if closed else raw[1:]
+    chars, i = [], 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            i += 1
+            chars.append({"n": "\n", "t": "\t"}.get(body[i], body[i]))
+        else:
             chars.append(ch)
-
-    def read_number(self):
-        loc = self.loc()
-        start = self.pos
-        if self.peek() in "+-":
-            self.advance()
-        is_float = False
-        while self.peek().isdigit() or self.peek() == ".":
-            if self.peek() == ".":
-                is_float = True
-            self.advance()
-        # 주의: peek()는 파일 끝에서 ""를 돌려주는데, "" in "eE"는 True이므로 튜플로 비교한다
-        if self.peek() in ("e", "E") and (self.peek(1).isdigit() or self.peek(1) in ("+", "-")):
-            is_float = True
-            self.advance()
-            if self.peek() in ("+", "-"):
-                self.advance()
-            while self.peek().isdigit():
-                self.advance()
-        text = self.text[start:self.pos]
-        try:
-            return Token("FLOAT", float(text), loc) if is_float else Token("INT", int(text), loc)
-        except ValueError:
-            self.diags.error("L005", f"malformed number '{text}'", loc)
-            return Token("INT", 0, loc)
-
-    def read_ident(self):
-        """식별자. USD 이름공간 표기(xformOp:translate, check:power)도 하나의 토큰."""
-        loc = self.loc()
-        start = self.pos
-        while True:
-            ch = self.peek()
-            if ch.isalnum() or ch == "_":
-                self.advance()
-            elif ch == ":" and (self.peek(1).isalpha() or self.peek(1) == "_"):
-                self.advance()
-            else:
-                break
-        text = self.text[start:self.pos]
-        return Token("KW" if text in KEYWORDS else "IDENT", text, loc)
+        i += 1
+    return "".join(chars)
 
 
-def tokenize(text, filename, diags):
-    return Lexer(text, filename, diags).tokenize()
+def _escaped_end(raw: str) -> bool:
+    """'"abc\\"'처럼 마지막 따옴표가 이스케이프된 것인지 (= 닫히지 않음)."""
+    n = 0
+    i = len(raw) - 2
+    while i > 0 and raw[i] == "\\":
+        n += 1
+        i -= 1
+    return n % 2 == 1
+
+
+def decode_number(raw: str, loc: Loc, diags: Diagnostics):
+    try:
+        if "." in raw or "e" in raw or "E" in raw:
+            return float(raw)
+        return int(raw)
+    except ValueError:
+        diags.error("L005", f"malformed number '{raw}'", loc)
+        return 0
+
+
+def display(tokens: list[LarkToken], text: str, filename: str) -> list[Token]:
+    """Lark 토큰 → 사람이 읽는 Token (끝에 EOF 하나)."""
+    out = []
+    for t in tokens:
+        loc = Loc(filename, t.line, t.column)
+        if t.type == "NUMBER":
+            kind = "FLOAT" if isinstance(t.value, float) else "INT"
+        elif t.type in ("IDENT", "STRING", "ASSET", "PATH"):
+            kind = t.type
+        elif is_keyword(t.type):
+            kind = "KW"
+        elif t.type in string_terminals():
+            kind = "PUNCT"
+        else:
+            kind = t.type
+        out.append(Token(kind, t.value, loc))
+    lines = text.split("\n")
+    out.append(Token("EOF", None, Loc(filename, len(lines), len(lines[-1]) + 1)))
+    return out
+
+
+def tokenize(text: str, filename: str, diags: Diagnostics) -> list[Token]:
+    return display(lex(text, filename, diags), text, filename)
