@@ -1,4 +1,4 @@
-# Plenum 문법 (EBNF)
+# Plenum grammar (EBNF)
 
 miniUSD(.usda의 부분집합)에서 composition을 빼고, **함수 호출식 하나**만 더한 문법이다.
 `{ x }`는 0번 이상 반복, `[ x ]`는 생략 가능, `|`는 선택.
@@ -31,7 +31,7 @@ meta_value     = literal | IDENT
 ```
 
 **지원하지 않는 문법 (composition):** `subLayers`, `references`, `payload`, `inherits`, `specializes`, `variants`, `variantSets` 메타데이터, `variantSet` 블록, `class` 지정자.
-쓰면 조용히 무시하지 않고 **E120** 오류로 알려준 뒤 나머지를 계속 읽는다.
+쓰면 조용히 무시하지 않고 **P005** 오류로 알려준 뒤 나머지를 계속 읽는다.
 이 문법들이 들어간 버전은 `feature/composition` 브랜치에 있다.
 
 ## 토큰
@@ -39,7 +39,7 @@ meta_value     = literal | IDENT
 | 토큰 | 예 | 비고 |
 |---|---|---|
 | IDENT | `slot`, `xformOp:translate`, `check:power` | `:`로 이어진 이름공간 이름도 한 토큰 |
-| KW | `def` `over` `rel` `uniform` `custom` `true` `false` | (`class`, `variantSet`은 E120) |
+| KW | `def` `over` `rel` `uniform` `custom` `true` `false` | (`class`, `variantSet`은 P005) |
 | INT / FLOAT | `42`, `-1`, `0.05`, `1e3` | |
 | STRING | `"Server"` | |
 | ASSET | `@./classes/rack.usda@` | |

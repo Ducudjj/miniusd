@@ -1,0 +1,6 @@
+def Xform "a"
+{
+    double draw = 400 (customData = {string unit = "W"})
+    int memoryGB = 128 (customData = {string unit = "GB"})
+    bool check:mix = fits(draw, memoryGB)
+}

@@ -1,0 +1,19 @@
+def Xform "A1"
+{
+    int totalU = 42
+    double powerLimit = 3000
+    double used = sum(children.draw)
+    bool check:power = fits(used, powerLimit)
+
+    def Xform "com5"
+    {
+        int slot = 1
+        double draw = 400
+    }
+
+    def Xform "com6"
+    {
+        int slot = 2
+        double draw = 1500
+    }
+}

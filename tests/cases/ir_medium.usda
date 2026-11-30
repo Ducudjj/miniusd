@@ -1,0 +1,24 @@
+# pass 1 folds the functions; pass 2 deletes records that change nothing
+def Xform "A1"
+{
+    int totalU = 42
+    double powerLimit = 3000 (customData = {string unit = "W"})
+    double used = sum(children.draw) (customData = {string unit = "W"})
+    double headroom = remaining(used, powerLimit) (customData = {string unit = "W"})
+    int machines = count(children.slot)
+    bool check:power = fits(used, powerLimit)
+    float3 xformOp:translate = (1.2, 0, 0)
+    float3 xformOp:scale = (2, 2, 2)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    token visibility = "inherited"
+
+    def Xform "com5"
+    {
+        int slot = 1
+        double draw = 400 (customData = {string unit = "W"})
+    }
+}
+
+over "Leftover"
+{
+}

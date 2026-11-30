@@ -1,0 +1,7 @@
+--- stderr ---
+sema_error.usda:3:5: error[E101]: unknown prim type 'Server' (allowed: Cube, Mesh, Scope, Sphere, Xform)
+sema_error.usda:5:22: error[E102]: type mismatch: 'totalU' expects int, got string
+sema_error.usda:10:9: error[E112]: unknown attribute name 'powerLimt' on Xform; did you mean 'powerLimit'?
+sema_error.usda:13:5: error[E104]: duplicate prim name 'A2' under '/DC' (first defined at sema_error.usda:8:5)
+sema_error.usda:23:22: error[E206]: </Jobs/WebAPI>.target targets </DC/A9/com5>, which does not exist
+--- exit 2 ---

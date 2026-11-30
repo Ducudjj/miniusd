@@ -1,0 +1,10 @@
+#usda 1.0
+# every kind of token: keyword, name, namespaced name, string, int, float, path, asset, punctuation
+def Scope "Monitors"
+{
+    custom double load = usage(@./snapshot.usda@, </Metrics/com6>, "cpuUsage")
+    double draw = -1.5e3 (customData = {string unit = "W"})
+    float3 xformOp:translate = (0.25, 0.05, 0.42)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+    bool check:ok = true
+}

@@ -16,6 +16,8 @@
       d) 내용이 없는 over prim (속성도 자식도 없음)
     d)는 자식을 지우면 부모가 새로 비게 될 수 있으므로 변화가 없을 때까지 반복한다.
 """
+from dataclasses import replace
+
 from .ast_nodes import Call, Literal
 from .evaluate import Evaluator
 
@@ -26,7 +28,7 @@ def py_to_literal(v, type_name, loc):
     if isinstance(v, bool) or type_name == "bool":
         return Literal("bool", bool(v), loc)
     if type_name == "int":
-        return Literal("int", int(round(v)), loc)
+        return Literal("int", round(v), loc)
     if isinstance(v, (int, float)):
         return Literal("float", float(v), loc)
     if isinstance(v, str):
@@ -35,17 +37,17 @@ def py_to_literal(v, type_name, loc):
 
 
 def constant_folding(records, ev: Evaluator):
+    """IR 단계는 평가에 성공한 프로그램만 오므로, 모든 함수 호출은 이미 값이 계산되어 있다."""
     out, log = [], []
     for r in records:
         if r.op == "ATTR" and isinstance(r.value, Call):
-            v = ev.get(r.path, r.name)
-            if v is None:
-                log.append(f"drop  {r.path}.{r.name} (could not be evaluated)")
-                continue
-            new = py_to_literal(v.v, r.type_name, r.value.loc)
-            log.append(f"fold  {r.path}.{r.name}: {r.value.func}(...) → {v.v}")
-            r = type(r)(**{**r.__dict__, "value": new})
-        out.append(r)
+            v = ev.get(r.path, r.name).v
+            shown = str(v).lower() if isinstance(v, bool) else v
+            log.append(f"fold  {r.path}.{r.name}: {r.value.func}(...) → {shown}")
+            # 원래 식은 IR 출력의 주석용으로 보관
+            out.append(replace(r, value=py_to_literal(v, r.type_name, r.value.loc), folded_from=r.value))
+        else:
+            out.append(r)
     return out, log
 
 
@@ -93,21 +95,19 @@ def dead_record_elimination(records):
 
 def run_passes(records, ev: Evaluator, level: int = 1):
     """level 0: 상수 접기만 (출력이 순수 USD가 되려면 반드시 필요)
-       level 1: 상수 접기 + 죽은 레코드 제거"""
-    report = []
-    before = len(records)
+       level 1: 상수 접기 + 죽은 레코드 제거
+    돌려주는 것: (최적화된 레코드, [(패스 이름, 변경 로그)])"""
     records, log1 = constant_folding(records, ev)
-    report.append(("Pass 1: constant folding", log1))
+    log = [("Pass 1: constant folding", log1)]
     if level >= 1:
         records, log2 = dead_record_elimination(records)
-        report.append(("Pass 2: dead record elimination", log2))
-    return records, report, (before, len(records))
+        log.append(("Pass 2: dead record elimination", log2))
+    return records, log
 
 
-def format_pass_report(report, sizes) -> str:
+def format_pass_log(log) -> str:
     lines = []
-    for title, log in report:
-        lines.append(f"{title}: {len(log)} change(s)")
-        lines.extend(f"    {x}" for x in log)
-    lines.append(f"Records: {sizes[0]} → {sizes[1]}")
+    for title, entries in log:
+        lines.append(f"# {title}: {len(entries)} change(s)")
+        lines.extend(f"#   {x}" for x in entries)
     return "\n".join(lines)

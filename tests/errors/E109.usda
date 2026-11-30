@@ -1,0 +1,5 @@
+def Xform "a"
+{
+    int slot = 1
+    int slot = 2
+}

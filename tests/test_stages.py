@@ -8,15 +8,20 @@ import textwrap
 import pytest
 
 from plenum.ast_nodes import dump_ast
-from plenum.compiler import build, plan
+from plenum.compiler import compile_file, plan
 from plenum.diagnostics import Diagnostics
 from plenum.lexer import tokenize
+from plenum.optimize import format_pass_log
 from plenum.parser import parse
 from plenum.semantic import check
 
 EXAMPLES = os.path.join(os.path.dirname(__file__), "..", "examples", "datacenter")
 DC = os.path.join(EXAMPLES, "dc.usda")
 WHATIF = os.path.join(EXAMPLES, "whatif.usda")
+
+
+def codes(diags):
+    return [d.code for d in diags.items]
 
 
 def toks(src):
@@ -36,7 +41,7 @@ def run(tmp_path, text, files=None, opt=1):
         (tmp_path / name).write_text(textwrap.dedent(body))
     root = tmp_path / "root.usda"
     root.write_text(textwrap.dedent(text))
-    return build(str(root), opt=opt)
+    return compile_file(str(root), opt=opt)
 
 
 # ---------------- 1. Lexer ----------------
@@ -58,9 +63,9 @@ def test_lexer_namespaced_identifier():
 
 def test_lexer_errors():
     _, d = toks('string status = "up')
-    assert d.codes() == ["L001"] and d.items[0].loc.col == 17
+    assert codes(d) == ["L001"] and d.items[0].loc.col == 17
     _, d = toks("int slot = 3$")
-    assert d.codes() == ["L002"]
+    assert codes(d) == ["L002"]
 
 
 # ---------------- 2. Parser ----------------
@@ -85,7 +90,7 @@ def test_parser_builds_ast():
 def test_parser_missing_value():
     d = Diagnostics()
     parse('def Xform "com5" { int slot = }', "t.usda", d)
-    assert d.codes() == ["P001"] and "expected value" in d.items[0].message
+    assert codes(d) == ["P001"] and "expected value" in d.items[0].message
 
 
 def test_parser_recovers_and_keeps_going():
@@ -97,7 +102,7 @@ def test_parser_recovers_and_keeps_going():
         }
         def Xform "com6" { int slot = 2 }
     '''), "t.usda", d)
-    assert d.codes() == ["P001"]
+    assert codes(d) == ["P001"]
     assert [p.name for p in layer.prims] == ["com5", "com6"]
     assert [p.name for p in layer.prims[0].properties] == ["heightU"]
 
@@ -105,7 +110,7 @@ def test_parser_recovers_and_keeps_going():
 def test_parser_missing_brace_at_eof():
     d = Diagnostics()
     layer = parse('def Xform "com5" { int slot = 1', "t.usda", d)
-    assert d.codes() == ["P002"]
+    assert codes(d) == ["P002"]
     assert layer.prims[0].properties[0].name == "slot"
 
 
@@ -116,11 +121,11 @@ def test_parser_missing_brace_at_eof():
     'def Xform "a" { variantSet "spec" = { "cpu" { int cores = 1 } } int slot = 1 }',
 ])
 def test_composition_is_rejected_clearly(src):
-    """composition 문법은 무시하지 않고 E120으로 알려준 뒤 나머지는 계속 읽는다."""
+    """composition 문법은 무시하지 않고 P005로 알려준 뒤 나머지는 계속 읽는다."""
     d = Diagnostics()
     layer = parse(src, "t.usda", d)
-    assert "E120" in d.codes()
-    assert "P001" not in d.codes()
+    assert "P005" in codes(d)
+    assert "P001" not in codes(d)
     assert layer.prims[0].name == "a"
 
 
@@ -138,19 +143,19 @@ def test_composition_is_rejected_clearly(src):
     ('def Cube "c" { int size = 1 }', "E102"),
     ('def Xform "a" { custom rel link = </nowhere> }', "E206"),               # rel 대상 없음
     ('def Xform "a" { uniform token[] xformOpOrder = ["xformOp:translate"] }', "E207"),
-    ('def Mesh "m" { point3f[] points = [(0,0,0), (1,0,0), (1,1,0)]\n'
-     ' int[] faceVertexCounts = [4]\n int[] faceVertexIndices = [0, 1, 2] }', "E208"),
-    ('def Mesh "m" { point3f[] points = [(0,0,0), (1,0,0), (1,1,0)]\n'
-     ' int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 7] }', "E209"),
+    (('def Mesh "m" { point3f[] points = [(0,0,0), (1,0,0), (1,1,0)]\n'
+      ' int[] faceVertexCounts = [4]\n int[] faceVertexIndices = [0, 1, 2] }'), "E208"),
+    (('def Mesh "m" { point3f[] points = [(0,0,0), (1,0,0), (1,1,0)]\n'
+      ' int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 7] }'), "E209"),
     ('over "nowhere" { int slot = 1 }', "W202"),                              # 없는 경로에 over (경고)
 ])
 def test_semantic_errors(src, code):
-    assert code in sem(src).codes()
+    assert code in codes(sem(src))
 
 
 def test_over_is_only_a_warning():
     d = sem('over "nowhere" { int slot = 1 }')
-    assert d.codes() == ["W202"] and not d.errors
+    assert codes(d) == ["W202"] and not d.errors
 
 
 def test_rel_can_point_forward():
@@ -168,7 +173,7 @@ def test_rel_can_point_forward():
 ])
 def test_semantic_schema(src, code, text):
     d = sem(src)
-    assert code in d.codes(), d.format()
+    assert code in codes(d), d.format()
     assert text in d.format()
 
 
@@ -184,7 +189,7 @@ def test_symbol_table_over_paths():
 
 # ---------------- 5. Evaluation ----------------
 def test_evaluation_values():
-    g = build(DC).evaluator.get
+    g = compile_file(DC).evaluator.get
     assert g("/DC/Room1/A1", "used").v == 2300
     assert g("/DC/Room1/A1", "machines").v == 3
     assert g("/DC/Room1/A1", "headroom").v == 700
@@ -204,24 +209,24 @@ def test_usage_reads_snapshot_file(tmp_path):
     ("custom double a = sum(b)\n custom double b = sum(a)", "E401"),
     ('custom double x = usage(</DC/com9>, "cpuUsage")', "E402"),
     ("custom double x = remaining(nothing, 1)", "E403"),
-    ('custom double w = 400 (customData = {string unit = "W"})\n'
-     ' custom double g = 128 (customData = {string unit = "GB"})\n bool check:ok = fits(w, g)', "E404"),
+    (('custom double w = 400 (customData = {string unit = "W"})\n'
+      ' custom double g = 128 (customData = {string unit = "GB"})\n bool check:ok = fits(w, g)'), "E404"),
     ('custom double x = usage(@./missing.usda@, </M>, "cpuUsage")', "E405"),
 ])
 def test_evaluation_errors(tmp_path, body, code):
     r = run(tmp_path, f'def Xform "DC" {{\n {body}\n}}')
-    assert code in r.diags.codes(), r.diags.format()
+    assert code in codes(r.diags), r.diags.format()
 
 
 # ---------------- 6. Validation ----------------
 def test_baseline_passes():
-    r = build(DC)
+    r = compile_file(DC)
     assert not r.diags.items, r.diags.format()
 
 
 def test_whatif_overlap_and_power():
-    r = build(WHATIF)
-    assert sorted(r.diags.codes()) == ["E301", "E302"]
+    r = compile_file(WHATIF)
+    assert sorted(codes(r.diags)) == ["E301", "E302"]
     msg = r.diags.format()
     assert "com5 (U1-2) and com6 (U2-3)" in msg
     assert "3400 W" in msg
@@ -248,19 +253,19 @@ def dc_small(slot=1, height=1, job_cores=8, status="up", target="/DC/R/s1"):
 
 
 @pytest.mark.parametrize("kwargs,code", [
-    (dict(slot=42, height=2), "E303"),
-    (dict(job_cores=80), "E305"),
-    (dict(target="/DC/R"), "E306"),
-    (dict(status="down"), "E307"),
+    ({"slot": 42, "height": 2}, "E303"),
+    ({"job_cores": 80}, "E305"),
+    ({"target": "/DC/R"}, "E306"),
+    ({"status": "down"}, "E307"),
 ])
 def test_validation_errors(tmp_path, kwargs, code):
-    assert code in run(tmp_path, dc_small(**kwargs)).diags.codes()
+    assert code in codes(run(tmp_path, dc_small(**kwargs)).diags)
 
 
 # ---------------- 7~8. 레코드 리스트 + 최적화 패스 ----------------
 def test_constant_folding_pass():
-    r = build(DC)
-    assert "fold  /DC/Room1/A1.used: sum(...) → 2300" in r.pass_report
+    r = compile_file(DC)
+    assert "fold  /DC/Room1/A1.used: sum(...) → 2300" in format_pass_log(r.pass_log)
     assert all(not (rec.op == "ATTR" and type(rec.value).__name__ == "Call") for rec in r.records)
 
 
@@ -275,16 +280,16 @@ def test_dead_record_elimination(tmp_path):
         over "b" { }
     '''
     r1, r0 = run(tmp_path, text, opt=1), run(tmp_path, text, opt=0)
-    assert "xformOp:scale: not listed in xformOpOrder" in r1.pass_report
-    assert 'visibility = "inherited": same as the fallback' in r1.pass_report
-    assert "/b: empty 'over'" in r1.pass_report
+    assert "xformOp:scale: not listed in xformOpOrder" in format_pass_log(r1.pass_log)
+    assert 'visibility = "inherited": same as the fallback' in format_pass_log(r1.pass_log)
+    assert "/b: empty 'over'" in format_pass_log(r1.pass_log)
     assert "xformOp:scale" not in r1.flat and "xformOp:scale" in r0.flat
     assert len(r1.records) < len(r0.records)
 
 
 # ---------------- 9. 백엔드 2개 ----------------
 def test_usda_backend():
-    r = build(DC)
+    r = compile_file(DC)
     flat = r.flat
     assert "sum(" not in flat and "fits(" not in flat and "usage(" not in flat
     assert "double used = 2300" in flat
@@ -295,7 +300,7 @@ def test_usda_backend():
 def test_usda_output_reparses_cleanly():
     """출력은 확장 문법이 없는 순수 miniUSD이므로 다시 검사해도 오류가 없어야 한다."""
     d = Diagnostics()
-    check(parse(build(DC).flat, "flat.usda", d), d)
+    check(parse(compile_file(DC).flat, "flat.usda", d), d)
     assert not d.items, d.format()
 
 
@@ -323,7 +328,7 @@ def test_obj_backend(tmp_path):
 
 
 def test_obj_slot_placement():
-    assert "o DC/Room1/A1/com7/Chassis" in build(DC).obj
+    assert "o DC/Room1/A1/com7/Chassis" in compile_file(DC).obj
 
 
 def test_plan():

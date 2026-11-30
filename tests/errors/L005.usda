@@ -1,0 +1,4 @@
+def Xform "a"
+{
+    custom double x = 1.2.3
+}

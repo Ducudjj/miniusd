@@ -21,8 +21,9 @@ PUNCT = set("(){}[]=,.;")
 @dataclass
 class Token:
     kind: str      # IDENT, KW, INT, FLOAT, STRING, ASSET, PATH, PUNCT, EOF
-    value: object
+    value: object  # 변환된 값: INT(42)의 42는 숫자, STRING("A1")의 A1은 따옴표 없는 문자열
     loc: Loc
+    text: str = ""  # 소스에 적힌 원래 글자 그대로: "A1", 1.50, @./a.usda@
 
     def __repr__(self):
         if self.kind == "PUNCT":
@@ -63,37 +64,44 @@ class Lexer:
     def tokenize(self) -> list[Token]:
         tokens = []
         while self.pos < len(self.text):
-            ch = self.peek()
-            if ch in " \t\r\n":
-                self.advance()
-            elif ch == "#":                       # 주석: 줄 끝까지 버림
-                while self.peek() not in ("", "\n"):
-                    self.advance()
-            elif ch == '"' or ch == "'":
-                tok = self.read_string()
-                if tok:
-                    tokens.append(tok)
-            elif ch == "@":
-                tok = self.read_delimited("@", "@", "ASSET", "L004", "asset path")
-                if tok:
-                    tokens.append(tok)
-            elif ch == "<":
-                tok = self.read_delimited("<", ">", "PATH", "L003", "prim path")
-                if tok:
-                    tokens.append(tok)
-            elif ch.isdigit() or (ch in "-+." and self.peek(1).isdigit()):
-                tokens.append(self.read_number())
-            elif ch.isalpha() or ch == "_":
-                tokens.append(self.read_ident())
-            elif ch in PUNCT:
-                loc = self.loc()
-                tokens.append(Token("PUNCT", self.advance(), loc))
-            else:
-                loc = self.loc()
-                self.diags.error("L002", f"unexpected character '{ch}'", loc)
-                self.advance()
+            start, count = self.pos, len(tokens)
+            self.read_one(tokens)
+            if len(tokens) > count:                       # 토큰이 하나 생겼으면 원래 글자를 기록
+                tokens[-1].text = self.text[start:self.pos]
         tokens.append(Token("EOF", None, self.loc()))
         return tokens
+
+    def read_one(self, tokens):
+        """첫 글자를 보고 종류를 정해 토큰 하나(또는 공백·주석)를 읽는다."""
+        ch = self.peek()
+        if ch in " \t\r\n":
+            self.advance()
+        elif ch == "#":                       # 주석: 줄 끝까지 버림
+            while self.peek() not in ("", "\n"):
+                self.advance()
+        elif ch == '"' or ch == "'":
+            tok = self.read_string()
+            if tok:
+                tokens.append(tok)
+        elif ch == "@":
+            tok = self.read_delimited("@", "@", "ASSET", "L004", "asset path")
+            if tok:
+                tokens.append(tok)
+        elif ch == "<":
+            tok = self.read_delimited("<", ">", "PATH", "L003", "prim path")
+            if tok:
+                tokens.append(tok)
+        elif ch.isdigit() or (ch in "-+." and self.peek(1).isdigit()):
+            tokens.append(self.read_number())
+        elif ch.isalpha() or ch == "_":
+            tokens.append(self.read_ident())
+        elif ch in PUNCT:
+            loc = self.loc()
+            tokens.append(Token("PUNCT", self.advance(), loc))
+        else:
+            loc = self.loc()
+            self.diags.error("L002", f"unexpected character {ch!r}", loc)
+            self.advance()
 
     def read_string(self):
         loc = self.loc()
@@ -176,9 +184,7 @@ class Lexer:
         start = self.pos
         while True:
             ch = self.peek()
-            if ch.isalnum() or ch == "_":
-                self.advance()
-            elif ch == ":" and (self.peek(1).isalpha() or self.peek(1) == "_"):
+            if ch.isalnum() or ch == "_" or (ch == ":" and (self.peek(1).isalpha() or self.peek(1) == "_")):
                 self.advance()
             else:
                 break

@@ -1,0 +1,6 @@
+Layer(parse_easy.usda)
+  Prim(def, Xform, "DC")
+    Prim(def, Xform, "A1")
+      ├─ Attribute(int, totalU, 42)
+--- stderr ---
+--- exit 0 ---

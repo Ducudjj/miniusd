@@ -1,0 +1,4 @@
+def Xform "a"
+{
+    custom asset file = @./data.usda
+}

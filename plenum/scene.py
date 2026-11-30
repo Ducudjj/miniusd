@@ -17,7 +17,7 @@ AST와 다른 점:
 """
 from dataclasses import dataclass, field
 
-from .ast_nodes import Layer, PrimSpec, expr_to_str
+from .ast_nodes import Layer, PrimSpec
 from .diagnostics import Loc
 
 
@@ -81,14 +81,3 @@ def build_scene(layer: Layer, root_file: str) -> Stage:
         add(p, "")
     return stage
 
-
-def dump_scene(stage: Stage) -> str:
-    lines = []
-    for prim in stage.walk():
-        depth = prim.path.count("/") - 1
-        t = f" {prim.type_name}" if prim.type_name else ""
-        lines.append(f"{'  ' * depth}{prim.path}  ({prim.specifier}{t})")
-        for name, op in prim.resolved.items():
-            val = expr_to_str(op.value) if op.value is not None else "<none>"
-            lines.append(f"{'  ' * depth}    .{name} = {val}   [{op.source()}]")
-    return "\n".join(lines)

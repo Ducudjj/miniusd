@@ -1,0 +1,4 @@
+def Xform "a"
+{
+    custom bool ok = fits(1)
+}

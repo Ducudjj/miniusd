@@ -3,9 +3,9 @@
 랙별 전력·슬롯 사용량, 서버 목록, check 결과, 작업 배정을 표로 정리한다.
 .usda / .obj 백엔드와 달리 장면 트리를 직접 읽는다.
 """
-from .scene import Stage
 from .diagnostics import Diagnostics
 from .evaluate import Evaluator
+from .scene import Stage
 from .validate import fmt, short
 
 

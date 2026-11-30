@@ -1,0 +1,28 @@
+def Xform "DC"
+{
+    def Xform "A1"
+    {
+        int totalU = 42
+        double powerLimit = 3000
+        double used = sum(children.draw)
+        bool check:power = fits(used, powerLimit)
+        def Xform "s1"
+        {
+            int slot = 1
+            int heightU = 2
+            int cores = 32
+            int memoryGB = 128
+            double draw = 400
+            string status = "up"
+        }
+        def Xform "s2"
+        {
+            int slot = 2
+            int heightU = 1
+            int cores = 32
+            int memoryGB = 128
+            double draw = 400
+            string status = "up"
+        }
+    }
+}

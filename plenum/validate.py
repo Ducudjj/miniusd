@@ -17,9 +17,9 @@
 오류마다 원인이 된 값과 그 값이 적힌 파일·줄을 함께 보여준다.
 """
 from .ast_nodes import Call, Name, expr_to_str
-from .scene import Stage
 from .diagnostics import Diagnostics
 from .evaluate import Evaluator
+from .scene import Stage
 
 
 def fmt(v, unit=None):
@@ -92,19 +92,21 @@ class Validator:
             return
         op = prim.resolved[name]
         expr = op.value
-        notes = []
+        notes, values = [], []
         if isinstance(expr, Call):
             for arg in expr.args:
                 if isinstance(arg, Name):
                     av = self.val(prim.path, arg.name)
                     if av is None:
                         continue
+                    values.append(f"{arg.name} = {fmt(av.v, av.unit)}")
                     src = av.opinion.prop.value
                     how = f" = {expr_to_str(src)}" if isinstance(src, Call) else ""
                     notes.append(f"{arg.name}{how} = {fmt(av.v, av.unit)}  ← {av.opinion.source()}")
                     for cpath, cv in av.trace:
                         notes.append(f"    {short(cpath):<8} {fmt(cv.v, cv.unit):<10} ← {cv.opinion.source()}")
-        self.diags.error("E302", f"check '{name[6:]}' failed at <{prim.path}>: {expr_to_str(expr)}",
+        why = f" with {', '.join(values)}" if values else ""
+        self.diags.error("E302", f"check '{name[6:]}' failed at <{prim.path}>: {expr_to_str(expr)}{why}",
                          op.loc, notes)
 
     # --- 작업 배정 ---

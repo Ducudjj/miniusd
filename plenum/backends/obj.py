@@ -83,7 +83,10 @@ def sphere(r, lat=6, lon=10):
             v.append((r * math.sin(th) * math.cos(ph), r * math.cos(th), r * math.sin(th) * math.sin(ph)))
     v.append((0.0, -r, 0.0))
     faces = []
-    ring = lambda i, j: 1 + (i - 1) * lon + (j % lon)
+
+    def ring(i, j):                     # i번째 위도 고리의 j번째 정점 번호
+        return 1 + (i - 1) * lon + (j % lon)
+
     for j in range(lon):
         faces.append((0, ring(1, j + 1), ring(1, j)))
     for i in range(1, lat - 1):

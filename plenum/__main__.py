@@ -1,90 +1,76 @@
-"""명령줄 사용법 (프로젝트 루트에서 실행)
+"""명령줄 입구. 수업 데모 체크리스트의 형식 그대로 쓴다 (run.sh가 이걸 부른다).
 
-  python -m plenum build FILE.usda [-o OUT.usda] [--obj OUT.obj] [--report R.txt] [-O0|-O1]
-  python -m plenum emit tokens|ast|symbols|scene FILE.usda   # 1, 2, 3, 4단계 결과
-  python -m plenum emit records FILE.usda [-O0|-O1]          # 7~8단계: 레코드 리스트 + 패스 로그
-  python -m plenum plan BASE.usda CHANGED.usda               # what-if 비교
+  ./run.sh --phase lex    FILE    토큰 (종류, 원래 글자, 줄, 칸)
+  ./run.sh --phase parse  FILE    AST
+  ./run.sh --phase sema   FILE    심볼 테이블 (의미 분석·계산·데이터센터 검증 통과 시)
+  ./run.sh --phase ir     FILE    최적화된 레코드 리스트 (IR)
+  ./run.sh --phase usda   FILE    백엔드 1: 순수 .usda
+  ./run.sh --phase obj    FILE    백엔드 2: 3D 모델 .obj
+  ./run.sh --phase report FILE    랙·서버 요약 보고서
+  ./run.sh --phase plan   BASE CHANGED   what-if 비교
+
+옵션: --explain  오류마다 원인 추적 줄을 덧붙이고, ir에서는 패스 로그도 출력
+      -O0        죽은 레코드 제거(패스 2)를 끔
+
+종료 코드: 0 = 정상 프로그램, 2 = 잘못된 프로그램(오류 출력), 1 = 컴파일러 자체 오류
+결과는 stdout, 오류·경고는 stderr로 나간다.
 """
 import argparse
-import os
 import sys
 
 from .ast_nodes import dump_ast
-from .compiler import build, plan
-from .diagnostics import Diagnostics
-from .lexer import tokenize
-from .parser import Parser
+from .compiler import ORDER, compile_file, plan
+from .optimize import format_pass_log
 from .records import dump_records
-from .scene import build_scene, dump_scene
-from .semantic import check
+
+PHASES = [*ORDER, "usda", "obj", "report", "plan"]
+
+
+def render(c, phase, explain):
+    if phase == "lex":
+        rows = [f"{'LINE:COL':<10} {'KIND':<7} TEXT"]
+        rows += [f"{t.loc.line}:{t.loc.col:<{9 - len(str(t.loc.line))}} {t.kind:<7} {t.text}" for t in c.tokens]
+        return "\n".join(rows)
+    if phase == "parse":
+        return dump_ast(c.layer)
+    if phase == "sema":
+        return c.symbols.dump()
+    if phase == "ir":
+        text = dump_records(c.records)
+        return text + ("\n\n" + format_pass_log(c.pass_log) if explain else "")
+    if phase == "report":
+        return c.report.rstrip("\n")
+    return (c.flat if phase == "usda" else c.obj).rstrip("\n")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="plenum", description="Plenum: miniUSD compiler for datacenters")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="compile FILE into a flattened .usda (+ .obj) and a report")
-    b.add_argument("file")
-    b.add_argument("-o", "--output")
-    b.add_argument("--obj", help="also write the 3D model (.obj backend)")
-    b.add_argument("--report")
-    b.add_argument("-O", dest="opt", type=int, default=1, choices=[0, 1],
-                   help="0: constant folding only, 1: + dead record elimination")
-    e = sub.add_parser("emit", help="print the result of one compiler stage")
-    e.add_argument("stage", choices=["tokens", "ast", "symbols", "scene", "records"])
-    e.add_argument("file")
-    e.add_argument("-O", dest="opt", type=int, default=1, choices=[0, 1])
-    p = sub.add_parser("plan", help="show what changes between two configurations")
-    p.add_argument("base")
-    p.add_argument("changed")
+    ap = argparse.ArgumentParser(prog="plenum", description="Plenum: a miniUSD compiler for datacenters")
+    ap.add_argument("--phase", required=True, choices=PHASES)
+    ap.add_argument("files", nargs="+", metavar="FILE")
+    ap.add_argument("--explain", action="store_true", help="show cause-tracing notes and the pass log")
+    ap.add_argument("-O", dest="opt", type=int, default=1, choices=[0, 1], help="optimization level")
     args = ap.parse_args(argv)
 
-    if args.cmd == "build":
-        r = build(args.file, opt=args.opt)
-        if r.diags.items:
-            print(r.diags.format() + "\n", file=sys.stderr)
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(r.flat)
-        else:
-            print(r.flat)
-        if args.obj:
-            with open(args.obj, "w", encoding="utf-8") as f:
-                f.write(r.obj)
-        if args.report:
-            with open(args.report, "w", encoding="utf-8") as f:
-                f.write(r.report)
-        print(r.report)
-        return 1 if r.diags.has_errors() else 0
+    try:
+        if args.phase == "plan":
+            if len(args.files) != 2:
+                ap.error("--phase plan needs two files: BASE CHANGED")
+            print(plan(*args.files), end="")
+            return 0
+        if len(args.files) != 1:
+            ap.error(f"--phase {args.phase} takes exactly one file")
 
-    if args.cmd == "plan":
-        print(plan(args.base, args.changed), end="")
-        return 0
-
-    if args.stage == "records":
-        r = build(args.file, opt=args.opt)
-        print(dump_records(r.records))
-        print("\n" + r.pass_report)
-        diags = r.diags
-    else:
-        diags = Diagnostics()
-        name = os.path.basename(args.file)
-        with open(args.file, encoding="utf-8") as f:
-            tokens = tokenize(f.read(), name, diags)
-        if args.stage == "tokens":
-            for t in tokens:
-                print(f"{str(t.loc):<24} {t!r}")
-        else:
-            layer = Parser(tokens, name, diags).parse_layer()
-            symbols = check(layer, diags)
-            if args.stage == "ast":
-                print(dump_ast(layer))
-            elif args.stage == "symbols":
-                print(symbols.dump())
-            else:
-                print(dump_scene(build_scene(layer, name)))
-    if diags.items:
-        print("\n" + diags.format(), file=sys.stderr)
-    return 1 if diags.has_errors() else 0
+        until = args.phase if args.phase in ORDER else ("sema" if args.phase == "report" else "ir")
+        c = compile_file(args.files[0], until, args.opt)
+        failed = c.diags.has_errors()
+        if not failed or (args.phase == "report" and c.evaluator is not None):
+            print(render(c, args.phase, args.explain))
+        if c.diags.items:
+            print(c.diags.format(args.explain), file=sys.stderr)
+        return 2 if failed else 0
+    except Exception as e:  # noqa: BLE001 -- 마지막 안전망: 컴파일러 버그도 traceback 대신 한 줄로 알리고 1
+        print(f"{args.files[0]}: internal compiler error: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

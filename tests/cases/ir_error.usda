@@ -1,0 +1,22 @@
+# every file is fine on its own, but the rack is over its power limit and two servers overlap
+def Xform "A1"
+{
+    int totalU = 42
+    double powerLimit = 3000 (customData = {string unit = "W"})
+    double used = sum(children.draw) (customData = {string unit = "W"})
+    bool check:power = fits(used, powerLimit)
+
+    def Xform "com5"
+    {
+        int slot = 1
+        int heightU = 2
+        double draw = 1500 (customData = {string unit = "W"})
+    }
+
+    def Xform "com6"
+    {
+        int slot = 2
+        int heightU = 2
+        double draw = 1800 (customData = {string unit = "W"})
+    }
+}

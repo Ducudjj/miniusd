@@ -259,9 +259,11 @@ class SemanticChecker:
             self.check_call(v)
             kind = BUILTINS.get(v.func, (0, None))[1]
             if kind == "bool" and pr.type_name != "bool":
-                self.diags.error("E102", f"type mismatch: {v.func}() returns bool, but '{pr.name}' is {pr.type_name}", v.loc)
+                self.diags.error("E102", f"type mismatch: {v.func}() returns bool, "
+                                         f"but '{pr.name}' is {pr.type_name}", v.loc)
             if kind == "number" and pr.type_name not in NUMERIC:
-                self.diags.error("E102", f"type mismatch: {v.func}() returns a number, but '{pr.name}' is {pr.type_name}", v.loc)
+                self.diags.error("E102", f"type mismatch: {v.func}() returns a number, "
+                                         f"but '{pr.name}' is {pr.type_name}", v.loc)
         elif isinstance(v, (Name, Member)):
             self.diags.error("E102", f"'{pr.name}': a bare name is only allowed inside a function call", v.loc)
 

@@ -1,0 +1,10 @@
+def Xform "A1"
+{
+    int totalU = 42
+
+    def Xform "com5"
+    {
+        int slot = 1
+        double draw = 400
+    }
+}

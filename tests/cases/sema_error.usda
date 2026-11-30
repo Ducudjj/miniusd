@@ -1,0 +1,25 @@
+def Xform "DC"
+{
+    def Server "A1"
+    {
+        int totalU = "forty"
+    }
+
+    def Xform "A2"
+    {
+        double powerLimt = 3000
+    }
+
+    def Xform "A2"
+    {
+    }
+}
+
+def Scope "Jobs"
+{
+    def Scope "WebAPI"
+    {
+        int reqCores = 8
+        rel target = </DC/A9/com5>
+    }
+}

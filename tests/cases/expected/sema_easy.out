@@ -1,0 +1,7 @@
+/A1                                          prim  Xform        sema_easy.usda:1:1
+/A1.totalU                                   attr  int          sema_easy.usda:3:5
+/A1/com5                                     prim  Xform        sema_easy.usda:5:5
+/A1/com5.slot                                attr  int          sema_easy.usda:7:9
+/A1/com5.draw                                attr  double       sema_easy.usda:8:9
+--- stderr ---
+--- exit 0 ---

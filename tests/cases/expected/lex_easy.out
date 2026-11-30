@@ -1,0 +1,13 @@
+LINE:COL   KIND    TEXT
+1:1        KW      def
+1:5        IDENT   Xform
+1:11       STRING  "A1"
+2:1        PUNCT   {
+3:5        IDENT   int
+3:9        IDENT   totalU
+3:16       PUNCT   =
+3:18       INT     42
+4:1        PUNCT   }
+5:1        EOF     
+--- stderr ---
+--- exit 0 ---

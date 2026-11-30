@@ -4,3 +4,4 @@ __pycache__/
 out*.usda
 out*.obj
 *.zip
+.ruff_cache/

@@ -1,8 +1,11 @@
 """오류·경고 메시지(Diagnostic)를 모으는 모듈.
 
-모든 단계(lexer, parser, semantic, composition, evaluation, validation)는
-오류가 나도 멈추지 않고 Diagnostics에 기록한 뒤 계속 진행한다.
-그래야 한 번 실행으로 오류를 최대한 많이 보여줄 수 있다.
+모든 단계(lexer, parser, semantic, evaluation, validation)는 오류를 발견해도
+바로 멈추지 않고 Diagnostics에 기록한다. 그래서 한 번 실행으로 여러 오류를 볼 수 있다.
+
+출력 형식 (수업 데모 체크리스트의 형식 그대로, 오류 하나에 한 줄):
+    dc.usda:7:13: error[E206]: <...>.target targets </DC/com9>, which does not exist
+코드 목록과 설명은 docs/errors.md에 있다.
 """
 from dataclasses import dataclass, field
 
@@ -20,15 +23,18 @@ class Loc:
 
 @dataclass
 class Diagnostic:
-    code: str            # 예: "E301", "W201", "L001"
+    code: str            # 예: "E301", "W202", "L001" (목록은 docs/errors.md)
     message: str
     loc: Loc | None = None
     severity: str = "error"   # "error" 또는 "warning"
     notes: list = field(default_factory=list)  # 원인 추적용 추가 줄
 
-    def format(self):
+    def format(self, explain=False):
+        """한 줄 형식. explain=True면 원인 추적 줄(notes)을 아래에 덧붙인다."""
         where = f"{self.loc}: " if self.loc else ""
-        head = f"{where}{self.severity} {self.code}: {self.message}"
+        head = f"{where}{self.severity}[{self.code}]: {self.message}"
+        if not explain:
+            return head
         return "\n".join([head] + [f"    {n}" for n in self.notes])
 
 
@@ -50,11 +56,11 @@ class Diagnostics:
     def warnings(self):
         return [d for d in self.items if d.severity == "warning"]
 
-    def codes(self):
-        return [d.code for d in self.items]
-
     def has_errors(self):
         return bool(self.errors)
 
-    def format(self):
-        return "\n".join(d.format() for d in self.items)
+    def format(self, explain=False):
+        """줄 번호 순서로 정렬해서 출력 (lexer 오류가 뒤쪽 줄이어도 위치 순서대로 보이게)."""
+        def key(d):
+            return (d.loc.file, d.loc.line, d.loc.col) if d.loc else ("", 0, 0)
+        return "\n".join(d.format(explain) for d in sorted(self.items, key=key))

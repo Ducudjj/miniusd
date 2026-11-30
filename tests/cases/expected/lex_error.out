@@ -1,0 +1,4 @@
+--- stderr ---
+lex_error.usda:3:17: error[L002]: unexpected character '$'
+lex_error.usda:4:26: error[L001]: unterminated string literal
+--- exit 2 ---

@@ -1,0 +1,25 @@
+# nesting: DC > Room1 > A1 > com5 > Chassis, and a function call inside a function call
+def Xform "DC"
+{
+    def Scope "Room1"
+    {
+        def Xform "A1"
+        {
+            double powerLimit = 3000
+            bool check:power = fits(sum(children.draw), powerLimit)
+
+            def Xform "com5"
+            {
+                int slot = 1
+                double draw = 400
+
+                def Cube "Chassis"
+                {
+                    double size = 1
+                    float3 xformOp:scale = (0.6, 0.09, 0.8)
+                    uniform token[] xformOpOrder = ["xformOp:scale"]
+                }
+            }
+        }
+    }
+}

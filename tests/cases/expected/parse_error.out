@@ -1,0 +1,5 @@
+--- stderr ---
+parse_error.usda:3:16: error[P001]: expected value, got '='
+parse_error.usda:8:1: error[P002]: expected '}' to close prim "com5" (opened at line 5)
+parse_error.usda:8:1: error[P002]: expected '}' to close prim "A1" (opened at line 1)
+--- exit 2 ---

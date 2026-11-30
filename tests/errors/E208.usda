@@ -1,0 +1,6 @@
+def Mesh "tray"
+{
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 0, 1)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2]
+}

@@ -29,7 +29,7 @@ class FlatRecord:
     name: str = None             # ATTR
     value: object = None         # ATTR: Expr (Literal 또는 Call)
     prop: object = None          # ATTR: 원본 Property (uniform, customData, rel 여부)
-    source: object = None        # ATTR: 이긴 Opinion (출처 추적)
+    folded_from: object = None   # ATTR: 상수 접기 전의 원래 함수 호출식 (패스 1이 채움)
 
 
 def flatten_stage(stage: Stage) -> list[FlatRecord]:
@@ -38,7 +38,7 @@ def flatten_stage(stage: Stage) -> list[FlatRecord]:
         out.append(FlatRecord("PRIM", prim.path, prim.specifier, prim.type_name))
         for name, op in prim.resolved.items():
             out.append(FlatRecord("ATTR", prim.path, type_name=op.prop.type_name, name=name,
-                                  value=op.value, prop=op.prop, source=op))
+                                  value=op.value, prop=op.prop))
     return out
 
 
@@ -49,5 +49,8 @@ def dump_records(records) -> str:
             lines.append(f"PRIM  {r.path:<44} {r.specifier} {r.type_name or ''}")
         else:
             val = expr_to_str(r.value) if r.value is not None else "<none>"
-            lines.append(f"ATTR  {r.path + '.' + r.name:<44} {r.type_name} {val}")
+            line = f"ATTR  {r.path + '.' + r.name:<44} {r.type_name} {val}"
+            if r.folded_from is not None:
+                line = f"{line:<80} # folded: {expr_to_str(r.folded_from)}"
+            lines.append(line)
     return "\n".join(lines)

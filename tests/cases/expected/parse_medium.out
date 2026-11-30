@@ -1,0 +1,15 @@
+Layer(parse_medium.usda)
+  Prim(def, Xform, "DC")
+    Prim(def, Scope, "Room1")
+      Prim(def, Xform, "A1")
+        ├─ Attribute(double, powerLimit, 3000)
+        ├─ Attribute(bool, check:power, fits(sum(children.draw), powerLimit))
+        Prim(def, Xform, "com5")
+          ├─ Attribute(int, slot, 1)
+          ├─ Attribute(double, draw, 400)
+          Prim(def, Cube, "Chassis")
+            ├─ Attribute(double, size, 1)
+            ├─ Attribute(float3, xformOp:scale, (0.6, 0.09, 0.8))
+            ├─ Attribute(token[], xformOpOrder, ["xformOp:scale"])
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,4 @@
+def Xform "a"
+{
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

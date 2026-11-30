@@ -5,7 +5,7 @@
 문법 전체는 docs/grammar.md 참고.
 
 이 버전은 composition(subLayers, references, variantSet)을 지원하지 않는다.
-그런 문법을 만나면 조용히 무시하지 않고 E120 오류로 알려준 뒤 건너뛴다.
+그런 문법을 만나면 조용히 무시하지 않고 P005 오류로 알려준 뒤 건너뛴다.
 (composition이 들어간 버전은 feature/composition 브랜치에 있다)
 
 오류 복구 두 가지:
@@ -19,6 +19,7 @@ from .diagnostics import Diagnostics
 from .lexer import Token, tokenize
 
 STMT_START_KW = {"def", "over", "class", "variantSet", "rel", "uniform", "custom"}
+LITERAL_KINDS = {"INT": "int", "FLOAT": "float", "STRING": "string", "PATH": "path", "ASSET": "asset"}
 COMPOSITION_META = {"subLayers", "references", "payload", "inherits", "specializes",
                     "variants", "variantSets"}
 
@@ -86,7 +87,7 @@ class Parser:
             self.next()
 
     def unsupported(self, tok, what):
-        self.diags.error("E120", f"{what} is a composition feature, which this version does not support",
+        self.diags.error("P005", f"{what} is a composition feature, which this version does not support",
                          tok.loc)
 
     # --- layer := [layer_meta] { prim } ---
@@ -237,7 +238,8 @@ class Parser:
         ttok = self.expect("IDENT", what="type name")
         type_name = ttok.value
         if self.at_punct("[") and self.look().kind == "PUNCT" and self.look().value == "]":
-            self.next(); self.next()
+            self.next()
+            self.next()
             type_name += "[]"
         name = self.expect("IDENT", what="attribute name")
         value = None
@@ -280,18 +282,12 @@ class Parser:
     # --- expr := literal | IDENT '(' args ')' | IDENT '.' IDENT | IDENT ---
     def parse_expr(self):
         t = self.cur
-        if t.kind == "INT":
-            self.next(); return Literal("int", t.value, t.loc)
-        if t.kind == "FLOAT":
-            self.next(); return Literal("float", t.value, t.loc)
-        if t.kind == "STRING":
-            self.next(); return Literal("string", t.value, t.loc)
-        if t.kind == "PATH":
-            self.next(); return Literal("path", t.value, t.loc)
-        if t.kind == "ASSET":
-            self.next(); return Literal("asset", t.value, t.loc)
+        if t.kind in LITERAL_KINDS:                 # 42, 1.5, "up", </a/b>, @./x.usda@
+            self.next()
+            return Literal(LITERAL_KINDS[t.kind], t.value, t.loc)
         if t.kind == "KW" and t.value in ("true", "false"):
-            self.next(); return Literal("bool", t.value == "true", t.loc)
+            self.next()
+            return Literal("bool", t.value == "true", t.loc)
         if t.kind == "PUNCT" and t.value in "([":
             close = ")" if t.value == "(" else "]"
             self.next()

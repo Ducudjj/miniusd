@@ -21,7 +21,6 @@
   (composition 버전에서는 스냅샷을 subLayer로 겹쳤다. 이 버전은 함수가 직접 읽는다.)
 """
 import os
-
 from dataclasses import dataclass, field
 
 from .ast_nodes import Call, Literal, Member, Name, expr_to_str
@@ -76,7 +75,7 @@ class Evaluator:
         if op is None:
             return None
         if key in self.stack:
-            cyc = self.stack[self.stack.index(key):] + [key]
+            cyc = [*self.stack[self.stack.index(key):], key]
             self.diags.error("E401", "circular dependency: " + " → ".join(n for _, n in cyc), op.loc)
             self.failed.update(cyc)
             return None
@@ -93,10 +92,6 @@ class Evaluator:
             finally:
                 self.stack.pop()
             if val is None:
-                self.failed.add(key)
-                return None
-            if isinstance(val, ListValue):
-                self.diags.error("E403", f"'{name}': a list ({expr_to_str(expr)}) must be passed to a function", op.loc)
                 self.failed.add(key)
                 return None
             if unit and val.unit and unit != val.unit:
@@ -163,7 +158,8 @@ class Evaluator:
             if len(c.args) == 3:                 # usage(@파일@, </경로>, "속성")
                 asset = c.args[0]
                 if not (isinstance(asset, Literal) and asset.kind == "asset"):
-                    self.diags.error("E403", "usage() with 3 arguments expects a file like @./snapshot.usda@ first", c.loc)
+                    self.diags.error("E403", "usage() with 3 arguments expects a file like @./snapshot.usda@ first",
+                                     c.loc)
                     return None
                 ev = self.load_external(asset.value, c)
                 if ev is None:
@@ -186,7 +182,7 @@ class Evaluator:
 
     def load_external(self, asset, c: Call):
         """스냅샷 파일을 읽어 1~4단계를 거친 뒤, 그 파일용 Evaluator를 돌려준다."""
-        from .parser import parse            # 순환 import를 피하려고 함수 안에서 import
+        from .parser import parse  # 순환 import를 피하려고 함수 안에서 import
         from .scene import build_scene
         from .semantic import check
         path = os.path.normpath(os.path.join(self.base_dir, asset))

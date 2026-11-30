@@ -1,0 +1,5 @@
+def Xform "a"
+{
+    custom double x = sum(y)
+    custom double y = sum(x)
+}

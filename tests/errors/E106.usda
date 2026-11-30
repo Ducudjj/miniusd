@@ -1,0 +1,4 @@
+def Xform "a"
+{
+    custom double x = avg(children.draw)
+}

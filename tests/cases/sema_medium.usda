@@ -1,0 +1,38 @@
+def Xform "DC"
+{
+    def Xform "A1"
+    {
+        double3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        int totalU = 42
+        double powerLimit = 3000 (customData = {string unit = "W"})
+        double used = sum(children.draw) (customData = {string unit = "W"})
+        bool check:power = fits(used, powerLimit)
+
+        def Xform "com5"
+        {
+            int slot = 1
+            int cores = 32
+            int memoryGB = 128
+            double draw = 400 (customData = {string unit = "W"})
+            string status = "up"
+        }
+    }
+
+    def Mesh "CableTray"
+    {
+        point3f[] points = [(0, 4.4, 0), (1, 4.4, 0), (1, 4.4, 1), (0, 4.4, 1)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+}
+
+def Scope "Jobs"
+{
+    def Scope "WebAPI"
+    {
+        int reqCores = 8
+        int reqMemoryGB = 32
+        rel target = </DC/A1/com5>
+    }
+}

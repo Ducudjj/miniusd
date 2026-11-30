@@ -1,0 +1,4 @@
+def Scope "m"
+{
+    custom double load = usage(</nowhere>, "cpuUsage")
+}

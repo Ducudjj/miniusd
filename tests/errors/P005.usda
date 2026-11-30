@@ -1,0 +1,5 @@
+def Xform "a" (
+    references = @./server.usda@
+)
+{
+}
