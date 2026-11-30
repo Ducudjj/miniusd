@@ -65,7 +65,7 @@ def _run(c, text, path, until):
     c.symbols = check(c.layer, d)                                         # 3
     if d.has_errors():
         return
-    c.stage = build_scene(c.layer)                                # 4
+    c.stage = build_scene(c.layer)                                        # 4
     c.evaluator = Evaluator(c.stage, d, os.path.dirname(os.path.abspath(path))).run()   # 5
     validate(c.stage, c.evaluator, d)                                     # 6
     if d.has_errors() or until == "sema":
