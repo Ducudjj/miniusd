@@ -1,10 +1,5 @@
 #usda 1.0
-(
-    defaultPrim = "DC"
-)
-
-# Plenum 데모: 데이터센터 구성 (파일 하나)
-# 랙 A1에 서버 3대(com5 cpu, com6 gpu, com7 cpu), 랙 A2에 서버 1대.
+# Plenum example: rack A1 has com5 (cpu), com6 (gpu), com7 (cpu); rack A2 has com8.
 
 def Xform "DC"
 {
@@ -16,89 +11,59 @@ def Xform "DC"
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             int totalU = 42
-            double powerLimit = 3000 (customData = {string unit = "W"})
-
-            # 함수로 정의한 값: 자식 서버들을 보고 계산된다
-            double used = sum(children.draw) (customData = {string unit = "W"})
-            double headroom = remaining(used, powerLimit) (customData = {string unit = "W"})
+            double powerLimit = 3000
+            double used = sum(children.draw)
+            double headroom = remaining(used, powerLimit)
             int machines = count(children.slot)
             bool check:power = fits(used, powerLimit)
-
-            # 랙 프레임: 바닥판, 윗판, 전원 표시등
-            def Cube "Base"
-            {
-                double size = 1
-                float3 xformOp:translate = (0, -0.01, 0)
-                float3 xformOp:scale = (0.7, 0.02, 0.9)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            }
-
-            def Cube "Top"
-            {
-                double size = 1
-                float3 xformOp:translate = (0, 4.21, 0)
-                float3 xformOp:scale = (0.7, 0.02, 0.9)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            }
 
             def Sphere "PowerLED"
             {
                 double radius = 0.03
-                float3 xformOp:translate = (0.3, 4.3, 0.45)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
             }
 
-            def Xform "com5"    # cpu 서버
+            def Xform "com5"    # cpu server
             {
                 int slot = 1
                 int heightU = 1
                 int cores = 32
-                int memoryGB = 128 (customData = {string unit = "GB"})
-                double draw = 400 (customData = {string unit = "W"})
+                int memoryGB = 128
+                double draw = 400
                 string status = "up"
 
                 def Cube "Chassis"
                 {
                     double size = 1
-                    float3 xformOp:translate = (0, 0.05, 0)
-                    float3 xformOp:scale = (0.6, 0.09, 0.8)
-                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
             }
 
-            def Xform "com6"    # gpu 서버
+            def Xform "com6"    # gpu server
             {
                 int slot = 2
                 int heightU = 2
                 int cores = 64
-                int memoryGB = 512 (customData = {string unit = "GB"})
-                double draw = 1500 (customData = {string unit = "W"})
+                int memoryGB = 512
+                double draw = 1500
                 string status = "up"
 
                 def Cube "Chassis"
                 {
                     double size = 1
-                    float3 xformOp:translate = (0, 0.1, 0)
-                    float3 xformOp:scale = (0.6, 0.19, 0.8)
-                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
             }
 
-            def Xform "com7"    # cpu 서버
+            def Xform "com7"    # cpu server
             {
                 int slot = 4
                 int heightU = 1
                 int cores = 32
-                int memoryGB = 128 (customData = {string unit = "GB"})
-                double draw = 400 (customData = {string unit = "W"})
+                int memoryGB = 128
+                double draw = 400
                 string status = "up"
 
                 def Cube "Chassis"
                 {
                     double size = 1
-                    float3 xformOp:translate = (0, 0.05, 0)
-                    float3 xformOp:scale = (0.6, 0.09, 0.8)
-                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
             }
         }
@@ -109,53 +74,29 @@ def Xform "DC"
             uniform token[] xformOpOrder = ["xformOp:translate"]
 
             int totalU = 42
-            double powerLimit = 3000 (customData = {string unit = "W"})
-
-            # 함수로 정의한 값: 자식 서버들을 보고 계산된다
-            double used = sum(children.draw) (customData = {string unit = "W"})
-            double headroom = remaining(used, powerLimit) (customData = {string unit = "W"})
+            double powerLimit = 3000
+            double used = sum(children.draw)
+            double headroom = remaining(used, powerLimit)
             int machines = count(children.slot)
             bool check:power = fits(used, powerLimit)
-
-            # 랙 프레임: 바닥판, 윗판, 전원 표시등
-            def Cube "Base"
-            {
-                double size = 1
-                float3 xformOp:translate = (0, -0.01, 0)
-                float3 xformOp:scale = (0.7, 0.02, 0.9)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            }
-
-            def Cube "Top"
-            {
-                double size = 1
-                float3 xformOp:translate = (0, 4.21, 0)
-                float3 xformOp:scale = (0.7, 0.02, 0.9)
-                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
-            }
 
             def Sphere "PowerLED"
             {
                 double radius = 0.03
-                float3 xformOp:translate = (0.3, 4.3, 0.45)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
             }
 
-            def Xform "com8"    # cpu 서버
+            def Xform "com8"    # cpu server
             {
                 int slot = 1
                 int heightU = 1
                 int cores = 32
-                int memoryGB = 128 (customData = {string unit = "GB"})
-                double draw = 400 (customData = {string unit = "W"})
+                int memoryGB = 128
+                double draw = 400
                 string status = "up"
 
                 def Cube "Chassis"
                 {
                     double size = 1
-                    float3 xformOp:translate = (0, 0.05, 0)
-                    float3 xformOp:scale = (0.6, 0.09, 0.8)
-                    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
                 }
             }
         }
@@ -166,11 +107,10 @@ def Xform "DC"
         point3f[] points = [(-0.4, 4.4, -0.2), (1.6, 4.4, -0.2), (1.6, 4.4, 0.2), (-0.4, 4.4, 0.2)]
         int[] faceVertexCounts = [4]
         int[] faceVertexIndices = [0, 1, 2, 3]
-        token visibility = "inherited"
     }
 }
 
-# 작업 배정: 어떤 작업을 어느 서버에서 돌릴지
+# Jobs: which job runs on which server
 def Scope "Jobs"
 {
     def Scope "TrainLLM"
@@ -188,10 +128,10 @@ def Scope "Jobs"
     }
 }
 
-# 모니터링 규칙: 스냅샷 파일의 사용량을 usage()로 읽어서 검사
+# Monitors: read the usage snapshot with usage() and check it
 def Scope "Monitors"
 {
-    custom double com6Load = usage(@./snapshot.usda@, </Metrics/com6>, "cpuUsage") (customData = {string unit = "%"})
-    custom double loadLimit = 90 (customData = {string unit = "%"})
+    custom double com6Load = usage(@./snapshot.usda@, </Metrics/com6>, "cpuUsage")
+    custom double loadLimit = 90
     bool check:com6Load = fits(com6Load, loadLimit)
 }

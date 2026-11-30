@@ -2,9 +2,9 @@
 def Xform "A1"
 {
     int totalU = 42
-    double powerLimit = 3000 (customData = {string unit = "W"})
-    double used = sum(children.draw) (customData = {string unit = "W"})
-    double headroom = remaining(used, powerLimit) (customData = {string unit = "W"})
+    double powerLimit = 3000
+    double used = sum(children.draw)
+    double headroom = remaining(used, powerLimit)
     int machines = count(children.slot)
     bool check:power = fits(used, powerLimit)
     float3 xformOp:translate = (1.2, 0, 0)
@@ -15,7 +15,7 @@ def Xform "A1"
     def Xform "com5"
     {
         int slot = 1
-        double draw = 400 (customData = {string unit = "W"})
+        double draw = 400
     }
 }
 

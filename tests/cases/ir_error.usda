@@ -2,21 +2,21 @@
 def Xform "A1"
 {
     int totalU = 42
-    double powerLimit = 3000 (customData = {string unit = "W"})
-    double used = sum(children.draw) (customData = {string unit = "W"})
+    double powerLimit = 3000
+    double used = sum(children.draw)
     bool check:power = fits(used, powerLimit)
 
     def Xform "com5"
     {
         int slot = 1
         int heightU = 2
-        double draw = 1500 (customData = {string unit = "W"})
+        double draw = 1500
     }
 
     def Xform "com6"
     {
         int slot = 2
         int heightU = 2
-        double draw = 1800 (customData = {string unit = "W"})
+        double draw = 1800
     }
 }

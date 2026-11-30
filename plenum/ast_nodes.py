@@ -83,9 +83,7 @@ class Property:
     name: str
     value: object | None     # Expr 또는 None (선언만 한 경우)
     loc: Loc
-    custom_data: dict = field(default_factory=dict)   # {"unit": "W"}
     is_rel: bool = False
-    uniform: bool = False
     custom: bool = False     # 'custom' 키워드: 스키마에 없는 사용자 정의 속성임을 표시
 
 
@@ -102,15 +100,12 @@ class PrimSpec:
 @dataclass
 class Layer:
     file: str
-    default_prim: str | None = None
     prims: list = field(default_factory=list)
 
 
 # ---------- AST 출력 (emit ast) ----------
 def dump_ast(layer: Layer) -> str:
     out = [f"Layer({layer.file})"]
-    if layer.default_prim:
-        out.append(f"  defaultPrim: {layer.default_prim}")
 
     def prim(p: PrimSpec, ind):
         t = f", {p.type_name}" if p.type_name else ""
@@ -118,8 +113,7 @@ def dump_ast(layer: Layer) -> str:
         for pr in p.properties:
             val = expr_to_str(pr.value) if pr.value is not None else "<none>"
             kind = "Relationship" if pr.is_rel else "Attribute"
-            unit = f" [{pr.custom_data['unit']}]" if "unit" in pr.custom_data else ""
-            out.append(f"{ind}  ├─ {kind}({pr.type_name}, {pr.name}, {val}){unit}")
+            out.append(f"{ind}  ├─ {kind}({pr.type_name}, {pr.name}, {val})")
         for c in p.children:
             prim(c, ind + "  ")
 

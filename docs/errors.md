@@ -54,8 +54,7 @@ compiler cannot print a code that is missing from this list.
 | E306 | sema | A job targets something that is not a machine. | [`tests/errors/E306.usda`](../tests/errors/E306.usda) |
 | E307 | sema | A job is assigned to a machine whose status is "down". | [`tests/errors/E307.usda`](../tests/errors/E307.usda) |
 | E401 | sema | Values that depend on each other in a cycle (a needs b, b needs a). | [`tests/errors/E401.usda`](../tests/errors/E401.usda) |
-| E402 | sema | `usage()` points to a prim that does not exist. | [`tests/errors/E402.usda`](../tests/errors/E402.usda) |
+| E402 | sema | `usage()` points to a prim that does not exist in the snapshot file. | [`tests/errors/E402.usda`](../tests/errors/E402.usda) |
 | E403 | sema | A function argument refers to an attribute that does not exist, or has the wrong kind. | [`tests/errors/E403.usda`](../tests/errors/E403.usda) |
-| E404 | sema | Values with different units are compared or added (W vs GB). | [`tests/errors/E404.usda`](../tests/errors/E404.usda) |
 | E405 | sema | `usage()` names a snapshot file that cannot be opened. | [`tests/errors/E405.usda`](../tests/errors/E405.usda) |
 | W202 | sema | Warning: `over` a prim that is not defined anywhere (legal USD, so only a warning). | [`tests/errors/W202.usda`](../tests/errors/W202.usda) |

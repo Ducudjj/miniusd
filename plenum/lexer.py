@@ -105,8 +105,6 @@ class Lexer:
 
     def read_string(self):
         loc = self.loc()
-        if self.peek() == '"' and self.peek(1) == '"' and self.peek(2) == '"':
-            return self.read_triple_string(loc)     # usdcat이 쓰는 doc = """..."""
         quote = self.advance()
         chars = []
         while True:
@@ -124,20 +122,6 @@ class Lexer:
                 chars.append({"n": "\n", "t": "\t"}.get(esc, esc))
             else:
                 chars.append(ch)
-
-    def read_triple_string(self, loc):
-        for _ in range(3):
-            self.advance()
-        start = self.pos
-        while self.pos < len(self.text):
-            if self.text.startswith('"""', self.pos):
-                value = self.text[start:self.pos]
-                for _ in range(3):
-                    self.advance()
-                return Token("STRING", value, loc)
-            self.advance()
-        self.diags.error("L001", "unterminated triple-quoted string", loc)
-        return Token("STRING", self.text[start:], loc)
 
     def read_delimited(self, open_ch, close_ch, kind, code, what):
         loc = self.loc()
@@ -190,6 +174,25 @@ class Lexer:
                 break
         text = self.text[start:self.pos]
         return Token("KW" if text in KEYWORDS else "IDENT", text, loc)
+
+
+def read_source(path, name, diags):
+    """파일을 읽는다. 없거나 텍스트가 아니면 오류를 기록하고 None."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError as e:
+        diags.error("F001", f"cannot read file: {e.strerror or e}", Loc(name, 1, 1))
+        return None
+    try:
+        text = data.decode("utf-8-sig")       # -sig: 메모장이 붙이는 BOM 제거
+    except UnicodeDecodeError as e:
+        diags.error("F002", f"not a text file (invalid UTF-8 byte at offset {e.start})", Loc(name, 1, 1))
+        return None
+    if "\x00" in text:
+        diags.error("F002", "not a text file (contains NUL bytes)", Loc(name, 1, 1))
+        return None
+    return text
 
 
 def tokenize(text, filename, diags):

@@ -1,0 +1,7 @@
+def Scope "Metrics"
+{
+    def Scope "s1"
+    {
+        custom double cpuUsage = 42
+    }
+}

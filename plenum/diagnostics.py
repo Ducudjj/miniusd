@@ -7,7 +7,7 @@
     dc.usda:7:13: error[E206]: <...>.target targets </DC/com9>, which does not exist
 코드 목록과 설명은 docs/errors.md에 있다.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -27,40 +27,31 @@ class Diagnostic:
     message: str
     loc: Loc | None = None
     severity: str = "error"   # "error" 또는 "warning"
-    notes: list = field(default_factory=list)  # 원인 추적용 추가 줄
 
-    def format(self, explain=False):
-        """한 줄 형식. explain=True면 원인 추적 줄(notes)을 아래에 덧붙인다."""
+    def format(self):
         where = f"{self.loc}: " if self.loc else ""
-        head = f"{where}{self.severity}[{self.code}]: {self.message}"
-        if not explain:
-            return head
-        return "\n".join([head] + [f"    {n}" for n in self.notes])
+        return f"{where}{self.severity}[{self.code}]: {self.message}"
 
 
 class Diagnostics:
     def __init__(self):
         self.items: list[Diagnostic] = []
 
-    def error(self, code, message, loc=None, notes=None):
-        self.items.append(Diagnostic(code, message, loc, "error", notes or []))
+    def error(self, code, message, loc=None):
+        self.items.append(Diagnostic(code, message, loc, "error"))
 
-    def warning(self, code, message, loc=None, notes=None):
-        self.items.append(Diagnostic(code, message, loc, "warning", notes or []))
+    def warning(self, code, message, loc=None):
+        self.items.append(Diagnostic(code, message, loc, "warning"))
 
     @property
     def errors(self):
         return [d for d in self.items if d.severity == "error"]
 
-    @property
-    def warnings(self):
-        return [d for d in self.items if d.severity == "warning"]
-
     def has_errors(self):
         return bool(self.errors)
 
-    def format(self, explain=False):
+    def format(self):
         """줄 번호 순서로 정렬해서 출력 (lexer 오류가 뒤쪽 줄이어도 위치 순서대로 보이게)."""
         def key(d):
             return (d.loc.file, d.loc.line, d.loc.col) if d.loc else ("", 0, 0)
-        return "\n".join(d.format(explain) for d in sorted(self.items, key=key))
+        return "\n".join(d.format() for d in sorted(self.items, key=key))

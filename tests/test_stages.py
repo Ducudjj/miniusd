@@ -8,10 +8,10 @@ import textwrap
 import pytest
 
 from plenum.ast_nodes import dump_ast
-from plenum.compiler import compile_file, plan
+from plenum.compiler import compile_file
 from plenum.diagnostics import Diagnostics
+from plenum.ir import dump_ir
 from plenum.lexer import tokenize
-from plenum.optimize import format_pass_log
 from plenum.parser import parse
 from plenum.semantic import check
 
@@ -35,13 +35,13 @@ def sem(src):
     return d
 
 
-def run(tmp_path, text, files=None, opt=1):
+def run(tmp_path, text, files=None):
     """임시 폴더에 파일을 만들고 컴파일."""
     for name, body in (files or {}).items():
         (tmp_path / name).write_text(textwrap.dedent(body))
     root = tmp_path / "root.usda"
     root.write_text(textwrap.dedent(text))
-    return compile_file(str(root), opt=opt)
+    return compile_file(str(root))
 
 
 # ---------------- 1. Lexer ----------------
@@ -169,7 +169,7 @@ def test_rel_can_point_forward():
     ('def Scope "s" { float3 xformOp:translate = (0, 0, 0) }', "E112", "Scope has no transform"),
     ('def Xform "a" { token visibility = "hidden" }', "E113", "allowed"),
     ('def Xform "a" { int draw = 400 }', "E102", "must be double"),
-    ('def Xform "a" { double x = usage(</a>) }', "E110", "2 or 3"),
+    ('def Xform "a" { custom double x = usage(</a>) }', "E110", "takes 3 argument"),
 ])
 def test_semantic_schema(src, code, text):
     d = sem(src)
@@ -207,14 +207,13 @@ def test_usage_reads_snapshot_file(tmp_path):
 
 @pytest.mark.parametrize("body,code", [
     ("custom double a = sum(b)\n custom double b = sum(a)", "E401"),
-    ('custom double x = usage(</DC/com9>, "cpuUsage")', "E402"),
+    ('custom double x = usage(@./snap.usda@, </nowhere>, "cpuUsage")', "E402"),
     ("custom double x = remaining(nothing, 1)", "E403"),
-    (('custom double w = 400 (customData = {string unit = "W"})\n'
-      ' custom double g = 128 (customData = {string unit = "GB"})\n bool check:ok = fits(w, g)'), "E404"),
     ('custom double x = usage(@./missing.usda@, </M>, "cpuUsage")', "E405"),
 ])
 def test_evaluation_errors(tmp_path, body, code):
-    r = run(tmp_path, f'def Xform "DC" {{\n {body}\n}}')
+    snap = 'def Scope "Metrics" { def Scope "s1" { custom double cpuUsage = 1 } }'
+    r = run(tmp_path, f'def Xform "DC" {{\n {body}\n}}', {"snap.usda": snap})
     assert code in codes(r.diags), r.diags.format()
 
 
@@ -229,7 +228,7 @@ def test_whatif_overlap_and_power():
     assert sorted(codes(r.diags)) == ["E301", "E302"]
     msg = r.diags.format()
     assert "com5 (U1-2) and com6 (U2-3)" in msg
-    assert "3400 W" in msg
+    assert "used = 3400, powerLimit = 3000" in msg
 
 
 def dc_small(slot=1, height=1, job_cores=8, status="up", target="/DC/R/s1"):
@@ -262,15 +261,15 @@ def test_validation_errors(tmp_path, kwargs, code):
     assert code in codes(run(tmp_path, dc_small(**kwargs)).diags)
 
 
-# ---------------- 7~8. 레코드 리스트 + 최적화 패스 ----------------
-def test_constant_folding_pass():
-    r = compile_file(DC)
-    assert "fold  /DC/Room1/A1.used: sum(...) → 2300" in format_pass_log(r.pass_log)
-    assert all(not (rec.op == "ATTR" and type(rec.value).__name__ == "Call") for rec in r.records)
+# ---------------- 7. IR: 평탄화 + 최적화 패스 2개 ----------------
+def test_constant_folding():
+    ir = dump_ir(compile_file(DC).ir)
+    assert "ATTR  /DC/Room1/A1.used" in ir and "double 2300" in ir and "# folded: sum(children.draw)" in ir
+    assert "sum(children.draw)" not in ir.replace("# folded: sum(children.draw)", "")
 
 
 def test_dead_record_elimination(tmp_path):
-    text = '''
+    r = run(tmp_path, '''
         def Xform "a" {
             float3 xformOp:translate = (1, 0, 0)
             float3 xformOp:scale = (2, 2, 2)
@@ -278,61 +277,9 @@ def test_dead_record_elimination(tmp_path):
             token visibility = "inherited"
         }
         over "b" { }
-    '''
-    r1, r0 = run(tmp_path, text, opt=1), run(tmp_path, text, opt=0)
-    assert "xformOp:scale: not listed in xformOpOrder" in format_pass_log(r1.pass_log)
-    assert 'visibility = "inherited": same as the fallback' in format_pass_log(r1.pass_log)
-    assert "/b: empty 'over'" in format_pass_log(r1.pass_log)
-    assert "xformOp:scale" not in r1.flat and "xformOp:scale" in r0.flat
-    assert len(r1.records) < len(r0.records)
-
-
-# ---------------- 9. 백엔드 2개 ----------------
-def test_usda_backend():
-    r = compile_file(DC)
-    flat = r.flat
-    assert "sum(" not in flat and "fits(" not in flat and "usage(" not in flat
-    assert "double used = 2300" in flat
-    assert "bool check:power = 1" in flat
-    assert "Result: PASS (0 errors, 0 warnings)" in r.report
-
-
-def test_usda_output_reparses_cleanly():
-    """출력은 확장 문법이 없는 순수 miniUSD이므로 다시 검사해도 오류가 없어야 한다."""
-    d = Diagnostics()
-    check(parse(compile_file(DC).flat, "flat.usda", d), d)
-    assert not d.items, d.format()
-
-
-def test_obj_backend(tmp_path):
-    r = run(tmp_path, '''
-        def Xform "World" {
-            def Xform "A" {
-                float3 xformOp:translate = (2, 0, 0)
-                uniform token[] xformOpOrder = ["xformOp:translate"]
-                def Mesh "Body" {
-                    point3f[] points = [(-1,0,-1), (1,0,-1), (1,0,1), (-1,0,1)]
-                    int[] faceVertexCounts = [4]
-                    int[] faceVertexIndices = [0, 1, 2, 3]
-                }
-            }
-            def Xform "B" {
-                token visibility = "invisible"
-                def Cube "Box" { double size = 1 }
-            }
-        }''')
-    assert "o World/A/Body" in r.obj
-    assert "o World/B/Box" not in r.obj          # invisible은 자식까지 숨김
-    body = r.obj.split("o World/A/Body")[1].splitlines()
-    assert body[1] == "v 1.0000 0.0000 -1.0000"  # (-1,0,-1)이 x로 2 이동
-
-
-def test_obj_slot_placement():
-    assert "o DC/Room1/A1/com7/Chassis" in compile_file(DC).obj
-
-
-def test_plan():
-    out = plan(DC, WHATIF)
-    assert "draw: 400 → 1500" in out
-    assert "used: 2300 → 3400" in out
-    assert "2 new error(s)" in out
+    ''')
+    names = [(rec.path, rec.name) for rec in r.ir]
+    assert ("/a", "xformOp:translate") in names
+    assert ("/a", "xformOp:scale") not in names          # xformOpOrder에 없음
+    assert ("/a", "visibility") not in names             # 기본값과 같음
+    assert "/b" not in [rec.path for rec in r.ir]        # 빈 over

@@ -76,7 +76,7 @@ def test_random_programs_never_crash(tmp_path):
     for i in range(200):
         f = tmp_path / f"r{i}.src"
         f.write_text(" ".join(rng.choice(words) for _ in range(rng.randint(0, 30))))
-        for phase in ("lex", "parse", "sema", "ir", "usda", "obj"):
+        for phase in ("lex", "parse", "sema", "ir"):
             assert main(["--phase", phase, str(f)]) in (0, 2), f.read_text()
 
 

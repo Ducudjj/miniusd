@@ -1,4 +1,4 @@
 --- stderr ---
-ir_error.usda:7:5: error[E302]: check 'power' failed at </A1>: fits(used, powerLimit) with used = 3300 W, powerLimit = 3000 W
+ir_error.usda:7:5: error[E302]: check 'power' failed at </A1>: fits(used, powerLimit) with used = 3300, powerLimit = 3000
 ir_error.usda:18:9: error[E301]: slot overlap in A1: com5 (U1-2) and com6 (U2-3)
 --- exit 2 ---

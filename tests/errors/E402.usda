@@ -1,4 +1,4 @@
 def Scope "m"
 {
-    custom double load = usage(</nowhere>, "cpuUsage")
+    custom double load = usage(@./snapshot.usda@, </nowhere>, "cpuUsage")
 }

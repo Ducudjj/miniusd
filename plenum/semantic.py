@@ -66,9 +66,9 @@ ALLOWED_VALUES = {"visibility": {"inherited", "invisible"}, "purpose": {"default
 
 # 내장함수: 이름 -> (인자 개수, 결과 타입 종류)
 BUILTINS = {
-    "sum": ((1,), "number"), "max": ((1,), "number"), "min": ((1,), "number"),
-    "count": ((1,), "number"), "fits": ((2,), "bool"), "remaining": ((2,), "number"),
-    "usage": ((2, 3), "number"),     # usage(</경로>, "속성") 또는 usage(@파일@, </경로>, "속성")
+    "sum": (1, "number"), "max": (1, "number"), "min": (1, "number"), "count": (1, "number"),
+    "fits": (2, "bool"), "remaining": (2, "number"),
+    "usage": (3, "number"),          # usage(@스냅샷 파일@, </경로>, "속성")
 }
 
 # 데이터센터 도메인 규칙: 양수 / 음수 불가
@@ -272,9 +272,8 @@ class SemanticChecker:
             self.diags.error("E106", f"unknown built-in function '{c.func}' "
                                      f"(available: {', '.join(BUILTINS)})", c.loc)
             return
-        allowed = BUILTINS[c.func][0]
-        if len(c.args) not in allowed:
-            n = " or ".join(map(str, allowed))
+        n = BUILTINS[c.func][0]
+        if len(c.args) != n:
             self.diags.error("E110", f"{c.func}() takes {n} argument(s), got {len(c.args)}", c.loc)
         for a in c.args:
             if isinstance(a, Call):

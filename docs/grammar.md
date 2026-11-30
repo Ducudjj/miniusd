@@ -16,7 +16,7 @@ prim_item      = prim | property ;
 property       = [ "uniform" | "custom" ] ( attribute | relationship ) ;
 attribute      = TYPE IDENT [ "=" expr ] [ attr_meta ] ;
 TYPE           = IDENT [ "[" "]" ] ;                    (* int, double3, token[] ... *)
-attr_meta      = "(" { IDENT "=" meta_value } ")" ;     (* customData = {string unit = "W"} *)
+attr_meta      = "(" { IDENT "=" meta_value } ")" ;     (* read and ignored, e.g. doc = "..." *)
 relationship   = "rel" IDENT [ "=" ( PATH | "[" PATH { "," PATH } "]" ) ] ;
 
 expr           = literal
@@ -55,10 +55,9 @@ meta_value     = literal | IDENT
 
 | 함수 | 의미 | 결과 |
 |---|---|---|
-| `sum(children.x)` | 자식들의 x 합 | 숫자 (단위 유지) |
+| `sum(children.x)` | 자식들의 x 합 | 숫자 |
 | `max(children.x)` / `min(children.x)` | 최대 / 최소 | 숫자 |
 | `count(children.x)` | x를 가진 자식 수 | 정수 |
 | `fits(a, b)` | a ≤ b 인가 | bool |
 | `remaining(a, b)` | b − a | 숫자 |
-| `usage(</경로>, "속성")` | 같은 파일의 다른 prim 속성 값 읽기 | 숫자 |
 | `usage(@파일@, </경로>, "속성")` | 스냅샷 파일의 값 읽기 | 숫자 |

@@ -26,10 +26,7 @@ class Opinion:
     """속성 하나의 값과 출처."""
     value: object        # Expr (Literal 또는 Call)
     loc: Loc
-    prop: object         # 원본 Property (타입, 단위, uniform 등)
-
-    def source(self):
-        return str(self.loc)
+    prop: object         # 원본 Property (타입, rel 여부 등)
 
 
 @dataclass
@@ -43,9 +40,7 @@ class StagePrim:
 
 
 class Stage:
-    def __init__(self, root_file, default_prim=None):
-        self.root_file = root_file
-        self.default_prim = default_prim
+    def __init__(self):
         self.prims: dict[str, StagePrim] = {}
         self.roots: list[str] = []
 
@@ -59,8 +54,8 @@ class Stage:
             yield from rec(r)
 
 
-def build_scene(layer: Layer, root_file: str) -> Stage:
-    stage = Stage(root_file, layer.default_prim)
+def build_scene(layer: Layer) -> Stage:
+    stage = Stage()
 
     def add(p: PrimSpec, parent: str):
         path = f"{parent}/{p.name}"

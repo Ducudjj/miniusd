@@ -1,15 +1,15 @@
-PRIM  /A1                                          def Xform
-ATTR  /A1.totalU                                   int 42
-ATTR  /A1.powerLimit                               double 3000
-ATTR  /A1.used                                     double 400                    # folded: sum(children.draw)
-ATTR  /A1.headroom                                 double 2600                   # folded: remaining(used, powerLimit)
-ATTR  /A1.machines                                 int 1                         # folded: count(children.slot)
-ATTR  /A1.check:power                              bool 1                        # folded: fits(used, powerLimit)
-ATTR  /A1.xformOp:translate                        float3 (1.2, 0, 0)
-ATTR  /A1.xformOpOrder                             token[] ["xformOp:translate"]
-PRIM  /A1/com5                                     def Xform
-ATTR  /A1/com5.slot                                int 1
-ATTR  /A1/com5.draw                                double 400
+PRIM  /A1                                      def Xform
+ATTR  /A1.totalU                               int 42
+ATTR  /A1.powerLimit                           double 3000
+ATTR  /A1.used                                 double 400                # folded: sum(children.draw)
+ATTR  /A1.headroom                             double 2600               # folded: remaining(used, powerLimit)
+ATTR  /A1.machines                             int 1                     # folded: count(children.slot)
+ATTR  /A1.check:power                          bool 1                    # folded: fits(used, powerLimit)
+ATTR  /A1.xformOp:translate                    float3 (1.2, 0, 0)
+ATTR  /A1.xformOpOrder                         token[] ["xformOp:translate"]
+PRIM  /A1/com5                                 def Xform
+ATTR  /A1/com5.slot                            int 1
+ATTR  /A1/com5.draw                            double 400
 --- stderr ---
 ir_medium.usda:22:1: warning[W202]: 'over "Leftover"': </Leftover> is not defined anywhere (over only modifies an existing prim)
 --- exit 0 ---

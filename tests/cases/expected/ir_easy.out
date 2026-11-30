@@ -1,13 +1,13 @@
-PRIM  /A1                                          def Xform
-ATTR  /A1.totalU                                   int 42
-ATTR  /A1.powerLimit                               double 3000
-ATTR  /A1.used                                     double 1900                   # folded: sum(children.draw)
-ATTR  /A1.check:power                              bool 1                        # folded: fits(used, powerLimit)
-PRIM  /A1/com5                                     def Xform
-ATTR  /A1/com5.slot                                int 1
-ATTR  /A1/com5.draw                                double 400
-PRIM  /A1/com6                                     def Xform
-ATTR  /A1/com6.slot                                int 2
-ATTR  /A1/com6.draw                                double 1500
+PRIM  /A1                                      def Xform
+ATTR  /A1.totalU                               int 42
+ATTR  /A1.powerLimit                           double 3000
+ATTR  /A1.used                                 double 1900               # folded: sum(children.draw)
+ATTR  /A1.check:power                          bool 1                    # folded: fits(used, powerLimit)
+PRIM  /A1/com5                                 def Xform
+ATTR  /A1/com5.slot                            int 1
+ATTR  /A1/com5.draw                            double 400
+PRIM  /A1/com6                                 def Xform
+ATTR  /A1/com6.slot                            int 2
+ATTR  /A1/com6.draw                            double 1500
 --- stderr ---
 --- exit 0 ---

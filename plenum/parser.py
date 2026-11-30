@@ -95,7 +95,7 @@ class Parser:
         layer = Layer(self.file)
         if self.at_punct("("):
             try:
-                self.parse_meta_block(layer)
+                self.parse_meta_block()
             except ParseError:
                 self.sync(self.cur.loc.line)
         while not self.at("EOF"):
@@ -115,8 +115,8 @@ class Parser:
         return layer
 
     # --- meta_block := '(' { [listop] IDENT '=' meta_value } ')' ---
-    def parse_meta_block(self, layer=None):
-        """레이어 메타데이터와 prim 메타데이터 공통. layer가 있으면 defaultPrim을 기록."""
+    def parse_meta_block(self):
+        """레이어·prim·속성 메타데이터 공통. composition 항목이면 P005, 나머지는 읽고 무시."""
         self.expect("PUNCT", "(")
         while not self.at_punct(")"):
             if self.at("EOF"):
@@ -125,11 +125,9 @@ class Parser:
                 self.next()
             key = self.expect("IDENT", what="metadata name")
             self.expect("PUNCT", "=")
-            value = self.parse_meta_value()
+            self.parse_meta_value()
             if key.value in COMPOSITION_META:
                 self.unsupported(key, f"'{key.value}'")
-            elif key.value == "defaultPrim" and layer is not None:
-                layer.default_prim = value.value
             self.skip_separators()
         self.next()
 
@@ -174,16 +172,12 @@ class Parser:
         elif t.kind == "KW" and t.value == "rel":
             prim.properties.append(self.parse_rel())
         elif t.kind == "KW" and t.value in ("uniform", "custom"):
-            self.next()
-            if self.at("KW") and self.cur.value in ("uniform", "custom"):
-                self.next()    # 'custom uniform double x'처럼 둘 다 쓴 경우
-            if self.at("KW", "rel"):
-                prim.properties.append(self.parse_rel())
-            else:
-                p = self.parse_attribute()
-                p.uniform = t.value == "uniform"
-                p.custom = t.value == "custom"
-                prim.properties.append(p)
+            words = set()                       # 'custom uniform double x'처럼 둘 다 쓸 수 있음
+            while self.at("KW") and self.cur.value in ("uniform", "custom"):
+                words.add(self.next().value)
+            p = self.parse_rel() if self.at("KW", "rel") else self.parse_attribute()
+            p.custom = "custom" in words        # custom: 스키마에 없는 사용자 정의 속성
+            prim.properties.append(p)
         elif t.kind == "IDENT":
             prim.properties.append(self.parse_attribute())
         else:
@@ -204,7 +198,7 @@ class Parser:
                     return
 
     def parse_meta_value(self):
-        """메타데이터 값 (dict 포함). customData의 unit만 실제로 쓴다."""
+        """메타데이터 값 하나 (dict 포함). 읽기만 하고 쓰지 않는다."""
         if self.at_punct("{"):
             self.next()
             d = {}
@@ -233,7 +227,7 @@ class Parser:
         while self.at_punct(",") or self.at_punct(";"):
             self.next()
 
-    # --- attribute := TYPE IDENT ['=' expr] [attr_meta] ---
+    # --- attribute := TYPE IDENT ['=' expr] [meta_block] ---
     def parse_attribute(self) -> Property:
         ttok = self.expect("IDENT", what="type name")
         type_name = ttok.value
@@ -246,24 +240,9 @@ class Parser:
         if self.at_punct("="):
             self.next()
             value = self.parse_expr()
-        prop = Property(type_name, name.value, value, ttok.loc)
-        if self.at_punct("("):
-            self.parse_attr_meta(prop)
-        return prop
-
-    def parse_attr_meta(self, prop: Property):
-        self.expect("PUNCT", "(")
-        while not self.at_punct(")"):
-            if self.at("EOF"):
-                self.fail("expected ')' to close attribute metadata")
-            key = self.expect("IDENT", what="metadata name")
-            self.expect("PUNCT", "=")
-            v = self.parse_meta_value()
-            if key.value == "customData" and v.kind == "dict":
-                for k, lit in v.value.items():
-                    prop.custom_data[k] = lit.value
-            self.skip_separators()
-        self.next()
+        if self.at_punct("("):                   # 속성 메타데이터 (doc 등): 읽고 무시
+            self.parse_meta_block()
+        return Property(type_name, name.value, value, ttok.loc)
 
     # --- relationship := 'rel' IDENT ['=' PATH | '[' PATH,... ']'] ---
     def parse_rel(self) -> Property:
