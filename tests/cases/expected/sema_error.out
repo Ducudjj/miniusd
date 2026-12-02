@@ -1,0 +1,7 @@
+--- stderr ---
+sema_error.usda:5:9: error[SEM106]: unknown attribute name 'powerLimt' for a Rack; did you mean 'powerLimit'?
+sema_error.usda:6:33: error[SEM105]: undefined name 'used' (no attribute 'used' in prim /Room1/A1)
+sema_error.usda:7:22: error[SEM203]: type mismatch: 'totalU' is int, but the value is float
+sema_error.usda:10:5: error[SEM107]: a Server cannot be placed inside a Room (allowed parents: Rack)
+sema_error.usda:12:20: error[SEM204]: 'slot' must be a positive integer, got 0
+--- exit 2 ---

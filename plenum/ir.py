@@ -1,83 +1,92 @@
-"""4단계: IR 생성
+"""4단계: IR 출력 - annotated AST
 
-트리 모양의 AST를 '평평한 기록(record) 목록'으로 바꾼다. 기록 하나는
-"이 파일이 이 경로에 대해 이런 말을 한다"는 opinion 하나다.
+이 컴파일러의 IR은 semantic.py가 정보를 채워 넣은 AST다. 파스 트리(--phase parse)와 비교하면:
 
-    PRIM  /DC/Room1/A1           def Xform            facility.usda:6
-    REF   /DC/Room1/A1           @./classes/rack.usda@
-    ATTR  /DC/Room1/A1/com5.slot int 1                ops.usda:9
-    VSEL  /DC/Room1/A1/com5      spec = cpu
-    VSET  /Server                spec: gpu            (gpu라는 variant가 존재함)
-    ATTR  /Server.draw {spec=gpu}  double 1500        (gpu가 선택될 때만 유효)
+  파스 트리                                   IR (annotated AST)
+  ---------------------------------------    -----------------------------------------------------
+  문법 규칙 모양 그대로 (prim, body, ...)       뜻 단위 노드 (Prim, Attr, Rel, Variant)
+  이름은 그냥 글자: used                       이름이 선언과 연결됨: /Rack.used:double
+  children.draw                               누구의 자식인지 정해짐: /Rack/*.draw
+  sum(...)                                    결과 타입이 붙음: sum(...):double
+  double powerLimit = 3000 (정수)             변환된 값: 3000.0 (int -> double)
+  중첩된 위치만 있음                           모든 prim·속성에 전체 경로
 
-경로는 아직 '파일 안의 경로'다. 이 기록들을 최종 장면(stage)의 어느 경로에
-붙일지, 어느 opinion이 이길지는 다음 단계(composition)가 정한다.
-기록 목록이 평평하기 때문에 composition은 "같은 경로·속성끼리 모아서
-가장 강한 것 고르기"라는 단순한 작업이 된다.
+예:
+    Attr /Rack.headroom : double = remaining(/Rack.used:double, /Rack.powerLimit:double):double [W]
 """
-from dataclasses import dataclass, field
-
-from .ast_nodes import Layer, PrimSpec, expr_to_str
-from .diagnostics import Loc
+from .ast_nodes import Layer, Literal, Member, Name, PrimSpec
 
 
-@dataclass
-class IRRecord:
-    op: str          # PRIM, ATTR, REF, VSEL, VSET
-    path: str        # 파일 안의 prim 경로
-    loc: Loc
-    data: dict = field(default_factory=dict)
-    # 이 기록이 variant 본문 안에 있으면: ((소유 prim 경로, set, variant), ...)
-    variant: tuple = ()
+def format_expr(e) -> str:
+    if isinstance(e, Literal):
+        return format_literal(e)
+    if isinstance(e, Name):
+        if e.decl is not None:
+            return f"{e.decl.path}:{e.decl.type_name}"
+        return f"{e.name}:external" if e.external else e.name
+    if isinstance(e, Member):
+        return f"{e.owner}/*.{e.attr}" if e.owner else f"{e.obj}.{e.attr}"
+    args = ", ".join(format_expr(a) for a in e.args)
+    return f"{e.func}({args}):{e.type}" if e.type else f"{e.func}({args})"
 
 
-def lower(layer: Layer) -> list[IRRecord]:
-    records: list[IRRecord] = []
+def format_literal(lit: Literal) -> str:
+    k, v = lit.kind, lit.value
+    if k == "string":
+        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if k == "bool":
+        return "true" if v else "false"
+    if k == "path":
+        return f"<{v}>"
+    if k == "list":
+        return "[" + ", ".join(format_expr(x) for x in v) + "]"
+    return repr(v)        # int, float (asset·dict 값은 의미 분석에서 이미 오류)
 
-    def prim(p: PrimSpec, parent: str, vctx: tuple):
-        path = f"{parent}/{p.name}"
-        records.append(IRRecord("PRIM", path, p.loc, {"specifier": p.specifier, "type": p.type_name}, vctx))
+
+def dump_ir(layer: Layer) -> str:
+    out = []
+
+    def line(indent, text, loc=None):
+        where = f"{loc.line}:{loc.col}" if loc else ""
+        out.append(f"{where:<7} " + "  " * indent + text)
+
+    def prim(p: PrimSpec, ind):
+        line(ind, f"Prim {p.path} : {p.type_name or '-'} ({p.specifier})", p.loc)
         for r in p.references:
-            records.append(IRRecord("REF", path, r.loc, {"asset": r.asset, "target": r.prim_path}, vctx))
+            line(ind + 1, f"ref @{r.asset}@" + (f"<{r.prim_path}>" if r.prim_path else ""), r.loc)
         for s, (v, loc) in p.variant_selections.items():
-            records.append(IRRecord("VSEL", path, loc, {"set": s, "variant": v}, vctx))
-        body(p, path, vctx)
+            line(ind + 1, f'select variant {s} = "{v}"', loc)
+        body(p, ind + 1)
 
-    def body(node, path: str, vctx: tuple):
+    def body(node, ind):
         for pr in node.properties:
-            records.append(IRRecord("ATTR", path, pr.loc, {"prop": pr}, vctx))
+            if pr.is_rel:
+                target = format_expr(pr.value) if pr.value is not None else "(none)"
+                line(ind, f"Rel {pr.path} -> {target}", pr.loc)
+                continue
+            text = f"Attr {pr.path} : {pr.type_name}"
+            if pr.value is not None:
+                text += f" = {format_expr(pr.value)}"
+            if "unit" in pr.custom_data:
+                text += f" [{pr.custom_data['unit']}]"
+            if pr.cast:
+                text += f" ({pr.cast})"
+            if pr.custom:
+                text += " custom"
+            line(ind, text, pr.loc)
         for c in node.children:
-            prim(c, path, vctx)
+            prim(c, ind)
         for vs in node.variant_sets:
+            line(ind, f'VariantSet "{vs.name}"', vs.loc)
             for v in vs.variants:
-                records.append(IRRecord("VSET", path, v.loc, {"set": vs.name, "variant": v.name}, vctx))
-                body(v, path, vctx + ((path, vs.name, v.name),))
+                line(ind + 1, f'Variant "{v.name}"', v.loc)
+                body(v, ind + 2)
 
+    out.append(f"Layer {layer.file}")
+    for asset, loc in layer.sublayers:
+        line(1, f"subLayer @{asset}@", loc)
+    if layer.default_prim:
+        line(1, f'defaultPrim "{layer.default_prim}"')
     for p in layer.prims:
-        prim(p, "", ())
-    return records
-
-
-def dump_ir(records: list[IRRecord]) -> str:
-    lines = []
-    for r in records:
-        target = r.path
-        if r.op == "ATTR":
-            target += "." + r.data["prop"].name
-        if r.variant:
-            target += " " + "".join(f"{{{s}={v}}}" for _, s, v in r.variant)
-        if r.op == "PRIM":
-            detail = f"{r.data['specifier']} {r.data['type'] or ''}".strip()
-        elif r.op == "ATTR":
-            pr = r.data["prop"]
-            val = expr_to_str(pr.value) if pr.value is not None else "<none>"
-            unit = f" [{pr.custom_data['unit']}]" if "unit" in pr.custom_data else ""
-            detail = f"{pr.type_name} {val}{unit}"
-        elif r.op == "REF":
-            detail = f"@{r.data['asset']}@" + (f"<{r.data['target']}>" if r.data["target"] else "")
-        elif r.op == "VSEL":
-            detail = f"{r.data['set']} = {r.data['variant']}"
-        else:
-            detail = f"{r.data['set']}: {r.data['variant']}"
-        lines.append(f"{r.op:<5} {target:<40} {detail:<32} {r.loc}")
-    return "\n".join(lines)
+        prim(p, 1)
+    return "\n".join(out)

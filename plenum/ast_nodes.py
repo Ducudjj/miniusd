@@ -1,13 +1,16 @@
 """AST(추상 구문 트리) 노드 정의.
 
-AST는 '언어 구조' 기준으로 나뉜다. 어떤 prim이 서버인지 랙인지는
-여기서 알 수 없다. 그건 composition 이후(reference를 해석한 뒤)에 정해진다.
+AST는 '언어 구조' 기준으로 나뉜다. 파스 트리(Lark Tree)와 달리 괄호·쉼표 같은 문법 기호가 없고,
+메타데이터 `IDENT = 값`은 references / variants 같은 뜻 있는 칸으로 정리되어 있다.
 
     Layer           파일 하나 (subLayers, defaultPrim 포함)
     PrimSpec        def/over/class 블록 하나
     VariantSetSpec  variantSet "spec" = { "cpu" {...} "gpu" {...} }
     Property        attribute 또는 relationship 한 줄
     Expr            값: Literal / Name / Member / Call
+
+'# semantic이 채움'이라고 적힌 칸은 parser가 비워 두고, 3단계(semantic.py)가 채운다.
+그 칸까지 채워진 AST가 이 컴파일러의 IR(annotated AST)이다 (ir.py가 출력).
 """
 from dataclasses import dataclass, field
 
@@ -17,7 +20,7 @@ from .diagnostics import Loc
 # ---------- 값(식) ----------
 @dataclass
 class Literal:
-    kind: str        # int, float, string, bool, tuple, list, path, asset, dict
+    kind: str        # int, float, string, bool, list, path, asset, dict
     value: object
     loc: Loc
 
@@ -27,14 +30,17 @@ class Name:
     """같은 prim의 다른 속성 이름. 예: fits(used, powerLimit)의 used"""
     name: str
     loc: Loc
+    decl: object = None      # semantic이 채움: 가리키는 속성의 Symbol (경로, 타입, 위치)
+    external: bool = False   # semantic이 채움: 이 파일에 없고 다른 레이어에서 올 수 있음
 
 
 @dataclass
 class Member:
-    """children.draw 형태. 지금은 obj가 'children'인 경우만 쓴다."""
+    """children.draw 형태. obj는 'children'만 허용한다."""
     obj: str
     attr: str
     loc: Loc
+    owner: str = ""          # semantic이 채움: 자식들을 가진 prim의 경로 (/Rack → /Rack/*.draw)
 
 
 @dataclass
@@ -43,38 +49,7 @@ class Call:
     func: str
     args: list
     loc: Loc
-
-
-def expr_to_str(e) -> str:
-    """식을 다시 소스 코드 모양의 문자열로 (오류 메시지·출력용)."""
-    if isinstance(e, Literal):
-        return format_literal(e)
-    if isinstance(e, Name):
-        return e.name
-    if isinstance(e, Member):
-        return f"{e.obj}.{e.attr}"
-    if isinstance(e, Call):
-        return f"{e.func}({', '.join(expr_to_str(a) for a in e.args)})"
-    return str(e)
-
-
-def format_literal(lit: Literal) -> str:
-    k, v = lit.kind, lit.value
-    if k == "string":
-        return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    if k == "bool":
-        return "1" if v else "0"
-    if k == "path":
-        return f"<{v}>"
-    if k == "asset":
-        return f"@{v}@"
-    if k == "tuple":
-        return "(" + ", ".join(format_literal(x) for x in v) + ")"
-    if k == "list":
-        return "[" + ", ".join(format_literal(x) for x in v) + "]"
-    if k == "float":
-        return f"{v:g}" if v == int(v) and abs(v) < 1e15 else repr(v)
-    return str(v)
+    type: str = ""           # semantic이 채움: 결과 타입 (double, int, bool)
 
 
 # ---------- 구조 ----------
@@ -86,8 +61,9 @@ class Property:
     loc: Loc
     custom_data: dict = field(default_factory=dict)   # {"unit": "W"}
     is_rel: bool = False
-    uniform: bool = False
     custom: bool = False     # 'custom' 키워드: 스키마에 없는 사용자 정의 속성임을 표시
+    path: str = ""           # semantic이 채움: /Rack.used, /Server{spec=gpu}.draw
+    cast: str = ""           # semantic이 채움: 암시적 변환. 예: "int -> double"
 
 
 @dataclass
@@ -116,7 +92,7 @@ class VariantSetSpec:
 @dataclass
 class PrimSpec:
     specifier: str           # "def" | "over" | "class"
-    type_name: str | None    # "Xform" ... 또는 None
+    type_name: str | None    # "Rack" ... 또는 None (over)
     name: str
     loc: Loc
     references: list = field(default_factory=list)          # list[Reference]
@@ -125,6 +101,7 @@ class PrimSpec:
     properties: list = field(default_factory=list)
     children: list = field(default_factory=list)
     variant_sets: list = field(default_factory=list)
+    path: str = ""           # semantic이 채움: /DC/Room1/A1
 
 
 @dataclass
@@ -133,39 +110,3 @@ class Layer:
     sublayers: list = field(default_factory=list)    # list[(asset, Loc)]
     default_prim: str | None = None
     prims: list = field(default_factory=list)
-
-
-# ---------- AST 출력 (--emit ast) ----------
-def dump_ast(layer: Layer) -> str:
-    out = [f"Layer({layer.file})"]
-    if layer.sublayers:
-        out.append("  subLayers: " + ", ".join(a for a, _ in layer.sublayers))
-    if layer.default_prim:
-        out.append(f"  defaultPrim: {layer.default_prim}")
-
-    def prim(p: PrimSpec, ind):
-        t = f", {p.type_name}" if p.type_name else ""
-        out.append(f"{ind}Prim({p.specifier}{t}, \"{p.name}\")")
-        for r in p.references:
-            out.append(f"{ind}  ├─ Metadata: references = {r.asset}{'<' + r.prim_path + '>' if r.prim_path else ''}")
-        for s, (v, _) in p.variant_selections.items():
-            out.append(f"{ind}  ├─ Metadata: variant {s} = \"{v}\"")
-        body(p, ind)
-
-    def body(node, ind):
-        for pr in node.properties:
-            val = expr_to_str(pr.value) if pr.value is not None else "<none>"
-            kind = "Relationship" if pr.is_rel else "Attribute"
-            unit = f" [{pr.custom_data['unit']}]" if "unit" in pr.custom_data else ""
-            out.append(f"{ind}  ├─ {kind}({pr.type_name}, {pr.name}, {val}){unit}")
-        for vs in node.variant_sets:
-            out.append(f"{ind}  ├─ VariantSet(\"{vs.name}\")")
-            for v in vs.variants:
-                out.append(f"{ind}  │   └─ Variant(\"{v.name}\")")
-                body(v, ind + "  │     ")
-        for c in node.children:
-            prim(c, ind + "  ")
-
-    for p in layer.prims:
-        prim(p, "  ")
-    return "\n".join(out)

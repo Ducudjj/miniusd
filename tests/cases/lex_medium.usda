@@ -1,0 +1,17 @@
+#usda 1.0
+(
+    doc = """every token kind"""
+    subLayers = [@./ops.usda@]
+)
+
+# 키워드, 이름공간 이름, 정수/실수, 문자열, asset 경로, prim 경로, 기호
+class Rack "Base" (variantSets = "size"; references = @./rack.usda@</Rack>)
+{
+    custom double ratio = -0.5e1
+    custom bool on = true
+    bool check:power = fits(used, 3.5)
+    double used = sum(children.draw)
+    rel target = [</DC/A1>, </DC/A2>]
+    variantSet "size" = { "small" { int totalU = 24 } }
+}
+over "DC" { custom bool off = false }

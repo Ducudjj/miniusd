@@ -1,0 +1,16 @@
+/Server                                      prim  Server       3:1
+/Server.status                               attr  string       7:5
+/Server.peakDraw                             attr  double       8:12
+/Server.draw                                 attr  double       13:5
+/Server{spec=cpu}.draw                       attr  double       10:17
+/Server{spec=cpu}.heightU                    attr  int          10:37
+/Server{spec=gpu}.draw                       attr  double       11:17
+/Server{spec=gpu}.heightU                    attr  int          11:37
+/Jobs                                        prim  Group        16:1
+/Jobs/TrainLLM                               prim  Job          18:5
+/Jobs/TrainLLM.reqCores                      attr  int          20:9
+/Jobs/TrainLLM.target                        attr  rel          21:9
+/DC                                          prim  -            25:1
+/DC.check:dc                                 attr  bool         27:12
+--- stderr ---
+--- exit 0 ---

@@ -1,0 +1,4 @@
+def Rack "A1"
+{
+    double used = avg(children.draw)
+}

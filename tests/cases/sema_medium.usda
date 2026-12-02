@@ -1,0 +1,28 @@
+#usda 1.0
+# variant마다 따로인 이름공간, 관계(rel), custom 속성, 이름 검사, over
+def Server "Server" (
+    variantSets = "spec"
+)
+{
+    string status = "up"
+    custom double peakDraw = remaining(draw, 100)
+    variantSet "spec" = {
+        "cpu" { double draw = 400   int heightU = 1 }
+        "gpu" { double draw = 1500  int heightU = 2 }
+    }
+    double draw = 0
+}
+
+def Group "Jobs"
+{
+    def Job "TrainLLM"
+    {
+        int reqCores = 48
+        rel target = </DC/Room1/A1/com6>
+    }
+}
+
+over "DC"
+{
+    custom bool check:dc = fits(used, powerLimit)
+}

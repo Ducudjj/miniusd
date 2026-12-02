@@ -1,0 +1,23 @@
+start
+  prim
+    specifier	def
+    Datacenter
+    DC
+    body
+      prim
+        specifier	def
+        Room
+        Room1
+        body
+          prim
+            specifier	def
+            Rack
+            A1
+            body
+              property
+                attribute
+                  int
+                  totalU
+                  number	42
+--- stderr ---
+--- exit 0 ---

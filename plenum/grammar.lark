@@ -1,6 +1,6 @@
 // Plenum 문법 (Lark, LALR(1) + basic lexer)
 //
-// miniUSD(.usda의 부분집합)에 '함수 호출식' 하나만 더한 문법이다.
+// miniUSD(.usda의 부분집합)를 데이터센터용으로 줄이고 '함수 호출식' 하나를 더한 문법이다.
 // 이 파일이 문법의 원본이다. 파서(parser.py)와 lexer(lexer.py)가 모두 이 파일로 만든 Lark 객체를 쓴다.
 //
 // 규칙 이름 앞의 '?'는 자식이 하나면 그 자식으로 바꿔치기(inline)하라는 뜻,
@@ -14,12 +14,11 @@ layer_meta: "(" (meta_entry _sep*)* ")"
 meta_entry: IDENT "=" meta_value                 // subLayers, defaultPrim, doc ...
 
 // ---------------------------------------------------------------- prim
-prim: specifier IDENT? STRING prim_meta? body    // def Xform "com5" (...) { ... }
+prim: specifier IDENT? STRING prim_meta? body    // def Server "com5" (...) { ... }
 specifier: DEF | OVER | CLASS
 
 prim_meta: "(" (prim_meta_entry _sep*)* ")"
-prim_meta_entry: listop? IDENT "=" meta_value    // references, variants, variantSets ...
-listop: PREPEND | APPEND | ADD | DELETE
+prim_meta_entry: IDENT "=" meta_value            // references, variants, variantSets
 
 body: "{" _item* "}"
 _item: prim | variant_set | property
@@ -28,12 +27,9 @@ variant_set: VARIANTSET STRING "=" "{" variant* "}"
 variant: STRING body
 
 // ---------------------------------------------------------------- 속성
-property: qualifier* (attribute | relationship)
-qualifier: UNIFORM | CUSTOM
+property: CUSTOM? (attribute | relationship)
 
-attribute: type_name IDENT ("=" expr)? attr_meta?
-type_name: IDENT array_suffix?                   // int, double3, token[] ...
-array_suffix: "[" "]"
+attribute: IDENT IDENT ("=" expr)? attr_meta?    // 타입 이름, 속성 이름: int slot = 1
 attr_meta: "(" (meta_entry _sep*)* ")"           // customData = {string unit = "W"}
 
 relationship: REL IDENT ("=" rel_target)?
@@ -52,11 +48,9 @@ relationship: REL IDENT ("=" rel_target)?
         | TRUE   -> true
         | FALSE  -> false
         | asset_ref
-        | tuple
         | list
 
 asset_ref: ASSET PATH?                           // @./rack.usda@</Rack>
-tuple: "(" _args? ")"                            // (0, 2.5, 0)
 list: "[" _args? "]"                             // [1, 2, 3]
 _args: expr ("," expr)* ","?
 
@@ -75,30 +69,25 @@ DEF: "def"
 OVER: "over"
 CLASS: "class"
 REL: "rel"
-UNIFORM: "uniform"
 CUSTOM: "custom"
 VARIANTSET: "variantSet"
 TRUE: "true"
 FALSE: "false"
-PREPEND: "prepend"
-APPEND: "append"
-ADD: "add"
-DELETE: "delete"
 
-// 이름공간 이름(xformOp:translate, check:power)도 IDENT 하나
+// 이름공간 이름(check:power)도 IDENT 하나
 IDENT: /[^\W\d]\w*(?::[^\W\d]\w*)*/
-// 숫자는 일부러 넉넉하게 읽고(1.2.3 포함), 값 변환은 lexer.py에서 한다 (잘못된 숫자 = L005)
+// 숫자는 일부러 넉넉하게 읽고(1.2.3 포함), 값 변환은 lexer.py에서 한다 (잘못된 숫자 = LEX005)
 NUMBER: /[+-]?(?:\d|\.\d)[\d.]*(?:[eE][+-]?\d+)?/
 
 // 아래 세 터미널은 닫는 문자가 없어도 매치된다. lexer.py가 닫힘 여부를 보고
-// L001(문자열) / L003(경로) / L004(asset) 오류를 기록한다. 이렇게 해야 lexer가 멈추지 않는다.
+// LEX001(문자열) / LEX003(경로) / LEX004(asset) 오류를 기록한다. 이렇게 해야 lexer가 멈추지 않는다.
 STRING: /"""[\s\S]*?(?:"""|\Z)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?/
 ASSET: /@[^@\n]*@?/
 PATH: /<[^>\n]*>?/
 
 COMMENT: /#[^\n]*/                               // '#usda 1.0' 헤더도 주석으로 버린다
 WS: /\s+/
-// 어떤 터미널에도 맞지 않는 문자 하나 (우선순위 최하). lexer.py가 L002로 보고하고 버린다.
+// 어떤 터미널에도 맞지 않는 문자 하나 (우선순위 최하). lexer.py가 LEX002로 보고하고 버린다.
 BAD_CHAR.-1: /./
 
 %ignore WS

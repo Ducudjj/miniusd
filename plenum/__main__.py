@@ -1,51 +1,35 @@
-"""명령줄 사용법 (프로젝트 루트에서 실행)
+"""명령줄. 보통은 프로젝트 루트의 run.sh로 실행한다.
 
-  python -m plenum build FILE.usda [-o OUT.ir]             # 1~4단계를 거쳐 IR을 출력
-  python -m plenum emit tokens|tree|ast|symbols|ir FILE.usda   # 단계별 중간 결과
-      tokens: 1  tree: 2 (Lark 파스 트리)  ast: 2  symbols: 3  ir: 4
+  ./run.sh --phase lex|parse|sema|ir FILE
+  (run.sh 없이: python -m plenum --phase ir FILE)
+
+종료 코드: 0 = 올바른 프로그램(결과 출력), 2 = 잘못된 프로그램(오류 출력), 1 = 컴파일러 자체의 버그.
 """
 import argparse
 import sys
 
-from .ast_nodes import dump_ast
-from .compiler import compile_file
+from .compiler import PHASES, run
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(prog="plenum", description="Plenum: miniUSD compiler front end (up to IR)")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="compile FILE into its IR record list")
-    b.add_argument("file")
-    b.add_argument("-o", "--output", help="write the IR to this file instead of stdout")
-    e = sub.add_parser("emit", help="print the result of one compiler stage")
-    e.add_argument("stage", choices=["tokens", "tree", "ast", "symbols", "ir"])
-    e.add_argument("file")
+def main(argv=None) -> int:
+    # 콘솔이 표현하지 못하는 글자가 있어도 죽지 않게 (Windows 한국어 콘솔 = cp949)
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+    ap = argparse.ArgumentParser(prog="run.sh", description="Plenum compiler: a datacenter configuration language")
+    ap.add_argument("--phase", required=True, choices=PHASES, help="stop after this phase and print its result")
+    ap.add_argument("file")
     args = ap.parse_args(argv)
-
-    r = compile_file(args.file)
-
-    if args.cmd == "build":
-        out = r.dump() + "\n"
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(out)
-        else:
-            print(out, end="")
-    elif args.stage == "tokens":
-        for t in r.tokens:
-            print(f"{str(t.loc):<28} {t!r}")
-    elif args.stage == "tree":
-        print(r.tree.pretty(), end="")
-    elif args.stage == "ast":
-        print(dump_ast(r.layer))
-    elif args.stage == "symbols":
-        print(r.symbols.dump())
-    else:
-        print(r.dump())
-
-    if r.diags.items:
-        print("\n" + r.diags.format(), file=sys.stderr)
-    return 1 if r.diags.has_errors() else 0
+    try:
+        out, diags = run(args.file, args.phase)
+    except Exception as e:  # noqa: BLE001 - 여기까지 오면 컴파일러 버그다
+        print(f"internal compiler error: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    if diags.has_errors():
+        print(diags.format(), file=sys.stderr)
+        return 2
+    print(out)
+    return 0
 
 
 if __name__ == "__main__":

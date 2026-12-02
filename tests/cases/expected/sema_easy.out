@@ -1,0 +1,8 @@
+/A1                                          prim  Rack         1:1
+/A1.totalU                                   attr  int          3:5
+/A1.powerLimit                               attr  double       4:5
+/A1/com5                                     prim  Server       6:5
+/A1/com5.slot                                attr  int          8:9
+/A1/com5.draw                                attr  double       9:9
+--- stderr ---
+--- exit 0 ---

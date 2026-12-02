@@ -1,0 +1,6 @@
+def Server "com5"
+{
+    variantSet "spec" = {
+        "cpu" { double draw = 400 }
+    }
+}

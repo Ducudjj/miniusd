@@ -1,32 +1,27 @@
 #usda 1.0
 
-# 시설팀 레이어: 서버실, 랙 위치, 케이블 트레이
-def Xform "DC"
+# 시설팀 레이어: 데이터센터, 서버실, 랙 위치
+def Datacenter "DC"
 {
-    def Scope "Room1"
+    double powerLimit = 20000 (customData = {string unit = "W"})
+
+    def Room "Room1"
     {
-        def Xform "A1" (
+        double powerLimit = 8000 (customData = {string unit = "W"})
+        double used = sum(children.used) (customData = {string unit = "W"})
+        bool check:power = fits(used, powerLimit)
+
+        def Rack "A1" (
             references = @./classes/rack.usda@
         )
         {
-            double3 xformOp:translate = (0, 0, 0)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
         }
 
-        def Xform "A2" (
+        def Rack "A2" (
             references = @./classes/rack.usda@
         )
         {
-            double3 xformOp:translate = (1.2, 0, 0)
-            uniform token[] xformOpOrder = ["xformOp:translate"]
+            double powerLimit = 2500    # 이 랙만 전력 한도가 낮다
         }
-    }
-
-    def Mesh "CableTray"
-    {
-        point3f[] points = [(-0.4, 4.4, -0.2), (1.6, 4.4, -0.2), (1.6, 4.4, 0.2), (-0.4, 4.4, 0.2)]
-        int[] faceVertexCounts = [4]
-        int[] faceVertexIndices = [0, 1, 2, 3]
-        token visibility = "inherited"
     }
 }

@@ -1,0 +1,10 @@
+def Server "com5" (
+    variantSets = "spec"
+    variants = { string spec = "tpu" }
+)
+{
+    variantSet "spec" = {
+        "cpu" { double draw = 400 }
+        "gpu" { double draw = 1500 }
+    }
+}

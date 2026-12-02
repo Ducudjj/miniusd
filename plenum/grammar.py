@@ -6,14 +6,14 @@ LALR(1) 파서 + basic lexer로 Lark 객체를 만들고, 터미널 이름표를
   - parser="lalr"  : 표 기반 파서라 빠르고, 대화형 파서(interactive parser)로
                      오류 복구를 직접 구현할 수 있다 (parser.py).
   - lexer="basic"  : 문맥과 무관하게 같은 규칙으로 토큰을 자른다. 그래서 파싱 없이
-                     Lark.lex()만으로 토큰 목록을 얻을 수 있다 (lexer.py, emit tokens).
+                     Lark.lex()만으로 토큰 목록을 얻을 수 있다 (lexer.py, --phase lex).
 """
-from functools import lru_cache
+from functools import cache
 
 from lark import Lark
 
 
-@lru_cache(maxsize=None)
+@cache
 def get_lark() -> Lark:
     return Lark.open(
         "grammar.lark",
@@ -25,7 +25,7 @@ def get_lark() -> Lark:
     )
 
 
-@lru_cache(maxsize=None)
+@cache
 def string_terminals() -> dict[str, str]:
     """문자열 터미널 이름 -> 글자. 예: {'LBRACE': '{', 'DEF': 'def', ...}"""
     return {t.name: t.pattern.value for t in get_lark().terminals if t.pattern.type == "str"}

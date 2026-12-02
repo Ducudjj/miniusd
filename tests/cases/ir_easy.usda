@@ -1,0 +1,12 @@
+def Rack "A1"
+{
+    double powerLimit = 3000
+    double used = sum(children.draw)
+    bool check:power = fits(used, powerLimit)
+
+    def Server "com5"
+    {
+        int slot = 1
+        double draw = 400
+    }
+}

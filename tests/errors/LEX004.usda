@@ -1,0 +1,3 @@
+def Rack "A1" ( references = @./classes/rack.usda )
+{
+}

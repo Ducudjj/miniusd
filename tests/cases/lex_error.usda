@@ -1,0 +1,6 @@
+def Server "com5"
+{
+    int slot = 3$
+    string status = "up
+    double draw = 400
+}

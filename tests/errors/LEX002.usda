@@ -1,0 +1,4 @@
+def Server "com5"
+{
+    int slot = 3$
+}

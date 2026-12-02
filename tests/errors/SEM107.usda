@@ -1,0 +1,7 @@
+def Room "Room1"
+{
+    def Server "com5"
+    {
+        int slot = 1
+    }
+}

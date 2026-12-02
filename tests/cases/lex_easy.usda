@@ -1,0 +1,7 @@
+#usda 1.0
+# 서버 한 대
+def Server "com5"
+{
+    int slot = 1
+    double draw = 400
+}

@@ -7,7 +7,7 @@ over "DC"
     {
         over "A1"
         {
-            def Xform "com5" (
+            def Server "com5" (
                 references = @./classes/server.usda@
                 variants = { string spec = "cpu" }
             )
@@ -15,7 +15,7 @@ over "DC"
                 int slot = 1
             }
 
-            def Xform "com6" (
+            def Server "com6" (
                 references = @./classes/server.usda@
                 variants = { string spec = "gpu" }
             )
@@ -23,7 +23,7 @@ over "DC"
                 int slot = 2
             }
 
-            def Xform "com7" (
+            def Server "com7" (
                 references = @./classes/server.usda@
                 variants = { string spec = "cpu" }
             )
@@ -34,7 +34,7 @@ over "DC"
 
         over "A2"
         {
-            def Xform "com8" (
+            def Server "com8" (
                 references = @./classes/server.usda@
                 variants = { string spec = "cpu" }
             )

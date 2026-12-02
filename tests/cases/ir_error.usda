@@ -1,0 +1,8 @@
+def Rack "A1"
+{
+    double powerLimit = 3000
+    double used = sum(children.draw)
+    bool check:power = fits(used)
+    double spare = remaining(used, limit)
+    int machines = sum(children.slot)
+}

@@ -7,12 +7,12 @@ Lark는 오류를 만나면 예외를 던지고 멈춘다. 한 번 실행으로 
 Lark의 '대화형 파서(interactive parser)'로 토큰을 하나씩 직접 넣으면서 오류 복구를 한다.
 
 오류 복구 두 가지:
-  1) 패닉 모드 (P001): 오류를 기록하고
+  1) 패닉 모드 (SYN001): 오류를 기록하고
        - 파서 스택을 '문장 경계'까지 되감는다. 문장 경계 = 'def'를 받을 수 있는 상태,
          즉 파일 맨 위나 { ... } 본문 안에서 다음 항목이 시작될 수 있는 자리.
          그 위에 쌓여 있던 '반쯤 읽은 문장'은 버린다.
        - 토큰은 다음 줄의 문장 시작 토큰(def, over, 타입 이름 등)이나 '}'까지 건너뛴다.
-  2) 구 단위(phrase-level) 복구 (P002): 파일 끝까지 '}'가 없으면 오류를 기록하고
+  2) 구 단위(phrase-level) 복구 (SYN002): 파일 끝까지 '}'가 없으면 오류를 기록하고
      '}'가 있었던 것처럼 넣어 준다. 열린 블록마다 하나씩.
 """
 from lark import Token as LarkToken
@@ -20,11 +20,8 @@ from lark import Tree
 from lark.exceptions import UnexpectedToken
 from lark.parsers.lalr_analysis import Shift
 
-from .ast_builder import build_ast
-from .ast_nodes import Layer
 from .diagnostics import Diagnostics, Loc
 from .grammar import get_lark, is_keyword, string_terminals, terminal_for
-from .lexer import lex
 
 STMT_START = {"DEF", "OVER", "CLASS", "VARIANTSET", "REL", "UNIFORM", "CUSTOM", "IDENT"}
 VALUE_START = {"NUMBER", "STRING", "ASSET", "PATH", "LSQB"}
@@ -69,7 +66,7 @@ class Parser:
         return self.finish()
 
     def finish(self) -> Tree:
-        """파일 끝: 닫히지 않은 블록마다 P002 후 '}'를 넣는다."""
+        """파일 끝: 닫히지 않은 블록마다 SYN002 후 '}'를 넣는다."""
         eof = self.eof_token()
         reported_eof = False
         for _ in range(10_000):
@@ -78,7 +75,7 @@ class Parser:
             except UnexpectedToken as e:
                 if self.rbrace in self.ip.accepts():
                     label = self.open_block_label()
-                    self.diags.error("P002", f"expected '}}' to close {label}", self.loc(eof))
+                    self.diags.error("SYN002", f"expected '}}' to close {label}", self.loc(eof))
                     self.ip.feed_token(LarkToken.new_borrow_pos(self.rbrace, "}", eof))
                 elif not reported_eof:
                     reported_eof = True
@@ -158,18 +155,14 @@ class Parser:
 
     # ---------------- 메시지 ----------------
     def report(self, tok, expected):
-        self.diags.error("P001", f"expected {describe_expected(expected)}, got {describe(tok)}", self.loc(tok))
+        self.diags.error("SYN001", f"expected {describe_expected(expected)}, got {describe(tok)}", self.loc(tok))
 
     def loc(self, tok) -> Loc:
-        return Loc(self.file, tok.line or 1, tok.column or 0)
+        return Loc(self.file, tok.line or 1, tok.column or 1)
 
     def eof_token(self) -> LarkToken:
         lines = self.text.split("\n")
         return LarkToken("$END", "", len(self.text), len(lines), len(lines[-1]) + 1)
-
-    # ---------------- 공개 API ----------------
-    def parse_layer(self) -> Layer:
-        return build_ast(self.parse_tree(), self.file, self.diags)
 
 
 def is_tok(x, term) -> bool:
@@ -190,7 +183,7 @@ def describe(t: LarkToken) -> str:
 
 def describe_expected(expected) -> str:
     exp = set(expected)
-    if VALUE_START <= exp:
+    if exp >= VALUE_START:
         return "value"
     if {"DEF", "OVER", "CLASS"} <= exp:
         if "RBRACE" in exp:
@@ -206,11 +199,8 @@ def describe_expected(expected) -> str:
     terms = sorted(exp, key=lambda t: (ORDER.index(t) if t in ORDER else len(ORDER), t))
     names = [name(t) for t in terms]
     if len(names) > 5:
-        names = names[:5] + ["..."]
+        names = [*names[:5], "..."]
     if len(names) == 1:
         return names[0]
     return ", ".join(names[:-1]) + " or " + names[-1]
 
-
-def parse(text: str, filename: str, diags: Diagnostics) -> Layer:
-    return Parser(lex(text, filename, diags), filename, diags, text).parse_layer()

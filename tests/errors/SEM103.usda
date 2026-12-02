@@ -1,0 +1,5 @@
+def Rack "A1"
+{
+    def Server "com5" { int slot = 1 }
+    def Server "com5" { int slot = 2 }
+}

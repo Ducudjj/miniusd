@@ -1,0 +1,11 @@
+def Rack "A1"
+{
+    int totalU = 42
+    double powerLimit = 3000
+
+    def Server "com5"
+    {
+        int slot = 1
+        double draw = 400
+    }
+}

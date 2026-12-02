@@ -1,0 +1,16 @@
+3:1      KW      def
+3:5      IDENT   Server
+3:12     STRING  "com5"
+4:1      PUNCT   {
+5:5      IDENT   int
+5:9      IDENT   slot
+5:14     PUNCT   =
+5:16     INT     1
+6:5      IDENT   double
+6:12     IDENT   draw
+6:17     PUNCT   =
+6:19     INT     400
+7:1      PUNCT   }
+8:1      EOF
+--- stderr ---
+--- exit 0 ---

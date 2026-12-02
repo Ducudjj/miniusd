@@ -1,0 +1,7 @@
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "B", "BLE", "SIM", "C4", "I", "RUF", "UP", "PLW", "FURB", "ISC"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Korean comments and arrows (→, ←) are intentional
+]

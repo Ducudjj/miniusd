@@ -1,0 +1,6 @@
+--- stderr ---
+parse_error.usda:3:18: error[SYN001]: expected value, got '='
+parse_error.usda:8:18: error[SYN001]: expected a prim, variantSet, property or '}', got int '1'
+parse_error.usda:15:1: error[SYN002]: expected '}' to close prim "com6" (opened at line 12)
+parse_error.usda:15:1: error[SYN002]: expected '}' to close prim "A1" (opened at line 1)
+--- exit 2 ---

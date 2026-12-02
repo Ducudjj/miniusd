@@ -6,27 +6,27 @@
   1) 값 변환: STRING은 따옴표를 벗기고 이스케이프를 풀고, ASSET/PATH는 @ @ / < >를 벗기고,
      NUMBER는 int 또는 float로 바꾼다.
   2) 오류 기록 (멈추지 않고 계속 읽는다):
-       L001 닫히지 않은 문자열   → 줄 끝에서 끝난 것으로 보고 토큰은 살린다
+       LEX001 닫히지 않은 문자열   → 줄 끝에서 끝난 것으로 보고 토큰은 살린다
             (토큰을 버리면 parser가 엉뚱한 오류를 연달아 내기 때문)
-       L002 알 수 없는 문자      → BAD_CHAR 토큰을 버린다
-       L003 닫히지 않은 경로 <   → 토큰을 버린다
-       L004 닫히지 않은 asset @ → 토큰을 버린다
-       L005 잘못된 숫자 (1.2.3)  → 0으로 바꿔 토큰은 살린다
+       LEX002 알 수 없는 문자      → BAD_CHAR 토큰을 버린다
+       LEX003 닫히지 않은 경로 <   → 토큰을 버린다
+       LEX004 닫히지 않은 asset @ → 토큰을 버린다
+       LEX005 잘못된 숫자 (1.2.3)  → 0으로 바꿔 토큰은 살린다
 
     int slot = 1          ->  IDENT(int) IDENT(slot) '=' INT(1)
     @./rack.usda@         ->  ASSET(./rack.usda)
     </DC/Room1/A1>        ->  PATH(/DC/Room1/A1)
 
-결과는 두 가지 모양으로 쓸 수 있다.
-  lex()      : Lark Token 목록 (parser에 그대로 넣는다)
-  tokenize() : 사람이 읽기 좋은 Token 목록 + EOF (emit tokens, 테스트)
+결과는 두 가지 모양으로 쓴다.
+  lex()     : Lark Token 목록 (parser에 그대로 넣는다)
+  display() : 출력용 Token 목록 + EOF (--phase lex)
 """
 from dataclasses import dataclass
 
 from lark import Token as LarkToken
 
 from .diagnostics import Diagnostics, Loc
-from .grammar import get_lark, is_keyword, string_terminals
+from .grammar import get_lark, is_keyword
 
 SKIP = {"WS", "COMMENT"}
 
@@ -34,15 +34,8 @@ SKIP = {"WS", "COMMENT"}
 @dataclass
 class Token:
     kind: str      # IDENT, KW, INT, FLOAT, STRING, ASSET, PATH, PUNCT, EOF
-    value: object
+    text: str      # 소스에 적힌 글자 그대로
     loc: Loc
-
-    def __repr__(self):
-        if self.kind == "PUNCT":
-            return f"'{self.value}'"
-        if self.kind == "EOF":
-            return "EOF"
-        return f"{self.kind}({self.value})"
 
 
 def lex(text: str, filename: str, diags: Diagnostics) -> list[LarkToken]:
@@ -53,18 +46,18 @@ def lex(text: str, filename: str, diags: Diagnostics) -> list[LarkToken]:
         loc = Loc(filename, t.line, t.column)
         raw = str(t)
         if t.type == "BAD_CHAR":
-            diags.error("L002", f"unexpected character '{raw}'", loc)
+            diags.error("LEX002", f"unexpected character '{raw}'", loc)
             continue
         if t.type == "STRING":
             value = decode_string(raw, loc, diags)
         elif t.type == "ASSET":
             if len(raw) < 2 or not raw.endswith("@"):
-                diags.error("L004", "unterminated asset path", loc)
+                diags.error("LEX004", "unterminated asset path", loc)
                 continue
             value = raw[1:-1]
         elif t.type == "PATH":
             if not raw.endswith(">"):
-                diags.error("L003", "unterminated prim path", loc)
+                diags.error("LEX003", "unterminated prim path", loc)
                 continue
             value = raw[1:-1]
         elif t.type == "NUMBER":
@@ -79,12 +72,12 @@ def decode_string(raw: str, loc: Loc, diags: Diagnostics) -> str:
     if raw.startswith('"""'):                       # usdcat이 쓰는 doc = """..."""
         if len(raw) >= 6 and raw.endswith('"""'):
             return raw[3:-3]
-        diags.error("L001", "unterminated triple-quoted string", loc)
+        diags.error("LEX001", "unterminated triple-quoted string", loc)
         return raw[3:]
     quote = raw[0]
     closed = len(raw) >= 2 and raw.endswith(quote) and not _escaped_end(raw)
     if not closed:
-        diags.error("L001", "unterminated string literal", loc)
+        diags.error("LEX001", "unterminated string literal", loc)
     body = raw[1:-1] if closed else raw[1:]
     chars, i = [], 0
     while i < len(body):
@@ -114,30 +107,28 @@ def decode_number(raw: str, loc: Loc, diags: Diagnostics):
             return float(raw)
         return int(raw)
     except ValueError:
-        diags.error("L005", f"malformed number '{raw}'", loc)
+        diags.error("LEX005", f"malformed number '{raw}'", loc)
         return 0
 
 
 def display(tokens: list[LarkToken], text: str, filename: str) -> list[Token]:
-    """Lark 토큰 → 사람이 읽는 Token (끝에 EOF 하나)."""
+    """Lark 토큰 → 출력용 Token (끝에 EOF 하나)."""
     out = []
     for t in tokens:
-        loc = Loc(filename, t.line, t.column)
         if t.type == "NUMBER":
             kind = "FLOAT" if isinstance(t.value, float) else "INT"
         elif t.type in ("IDENT", "STRING", "ASSET", "PATH"):
             kind = t.type
         elif is_keyword(t.type):
             kind = "KW"
-        elif t.type in string_terminals():
-            kind = "PUNCT"
         else:
-            kind = t.type
-        out.append(Token(kind, t.value, loc))
+            kind = "PUNCT"
+        out.append(Token(kind, text[t.start_pos:t.end_pos], Loc(filename, t.line, t.column)))
     lines = text.split("\n")
-    out.append(Token("EOF", None, Loc(filename, len(lines), len(lines[-1]) + 1)))
+    out.append(Token("EOF", "", Loc(filename, len(lines), len(lines[-1]) + 1)))
     return out
 
 
-def tokenize(text: str, filename: str, diags: Diagnostics) -> list[Token]:
-    return display(lex(text, filename, diags), text, filename)
+def format_tokens(tokens: list[Token]) -> str:
+    """한 줄에 토큰 하나: 줄:열  종류  글자"""
+    return "\n".join(f"{t.loc.line}:{t.loc.col}".ljust(8) + f" {t.kind:<7} {t.text}".rstrip() for t in tokens)

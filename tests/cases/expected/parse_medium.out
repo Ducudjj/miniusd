@@ -1,0 +1,61 @@
+start
+  prim
+    specifier	def
+    Datacenter
+    DC
+    body
+      prim
+        specifier	def
+        Room
+        Room1
+        body
+          prim
+            specifier	def
+            Group
+            Row1
+            body
+              prim
+                specifier	def
+                Rack
+                A1
+                body
+                  property
+                    attribute
+                      double
+                      powerLimit
+                      number	3000
+                  property
+                    attribute
+                      bool
+                      check:power
+                      call
+                        fits
+                        call
+                          sum
+                          member
+                            children
+                            draw
+                        name	powerLimit
+                  prim
+                    specifier	def
+                    Server
+                    com5
+                    prim_meta
+                      prim_meta_entry
+                        references
+                        asset_ref	./classes/server.usda
+                      prim_meta_entry
+                        variants
+                        dict
+                          dict_entry
+                            string
+                            spec
+                            string	cpu
+                    body
+                      property
+                        attribute
+                          int
+                          slot
+                          number	1
+--- stderr ---
+--- exit 0 ---

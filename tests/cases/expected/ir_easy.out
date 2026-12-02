@@ -1,0 +1,10 @@
+Layer ir_easy.usda
+1:1       Prim /A1 : Rack (def)
+3:5         Attr /A1.powerLimit : double = 3000.0 (int -> double)
+4:5         Attr /A1.used : double = sum(/A1/*.draw):double
+5:5         Attr /A1.check:power : bool = fits(/A1.used:double, /A1.powerLimit:double):bool
+7:5         Prim /A1/com5 : Server (def)
+9:9           Attr /A1/com5.slot : int = 1
+10:9          Attr /A1/com5.draw : double = 400.0 (int -> double)
+--- stderr ---
+--- exit 0 ---

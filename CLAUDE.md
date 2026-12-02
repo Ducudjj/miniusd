@@ -1,0 +1,96 @@
+# CLAUDE.md
+
+이 파일은 이 저장소에서 Claude가 작업할 때 알아야 할 맥락을 정리한 것이다.
+
+## 작업 환경
+
+- 2026-11-26 ~ 12-02 오전: claude.ai 웹에서 작업. 2026-12-02부터 **VS Code의 Claude Code로 로컬 클론에서 작업**.
+  웹 작업 공간에만 있던 파일(교본 PDF 생성 스크립트, 커밋 안 한 `examples/valid/`)은 없다.
+- **로컬 환경**: Windows 11, 한국어 로케일(cp949).
+  - `python`은 Microsoft Store 자리표시자라 실행되지 않는다. **`py`**(Python 3.14)를 쓴다: `py -m pytest -q`.
+    Git Bash의 `./run.sh`는 알아서 `py`를 찾는다.
+  - Lark 1.3.1, pytest, ruff 설치됨.
+  - 파일을 읽고 쓸 때는 항상 `encoding="utf-8"`을 지정한다(경로에 한글 `문서`가 있다).
+  - Bash 도구에서 heredoc으로 Python 코드를 넘길 때 `"\n"` 같은 이스케이프가 깨진 적이 있다. 짧은 수정은 Edit 도구로.
+- 사용자와는 **한국어**로 대화한다.
+
+## 프로젝트
+
+**Plenum**: OpenUSD 텍스트 형식(`.usda`)을 바탕으로 한 **데이터센터 전용** 구성 언어(HCL에서 영감).
+EC3204 컴파일러 수업 프로젝트. 요구사항은 저장소 루트의 `Compiler Project — Demo Checklist.pdf`
+(데모 Zoom 10분, **마지막 push 12월 6일**, 두 사람 모두 발표).
+
+**목표는 IR 생성까지.** 파일 하나를 받아 `lexer → parser → semantic → IR` 4단계.
+composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 검증(슬롯 겹침 등), 최적화, 백엔드는 범위 밖.
+
+## 브랜치
+
+- **`ir-only`: 작업 브랜치** (2026-12-02 사용자가 다시 확인).
+- `main`: 손으로 짠 전체 파이프라인(9단계, 백엔드 포함, composition 제외). `simple`: main을 IR까지 줄인 별도 작업.
+  `feature/composition`: 첫 커밋. 셋 다 지금 방향과 다르다. 참고만 한다.
+
+## 실행
+
+```bash
+./run.sh --phase lex|parse|sema|ir FILE     # PDF가 정한 명령. 0 = 정상, 2 = 잘못된 프로그램, 1 = 컴파일러 버그
+py -m pytest -q                             # 134개
+py -m ruff check plenum tests
+py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 만들기 (출력을 일부러 바꿨을 때만)
+```
+
+각 단계 출력: lex = `줄:열 종류 원래글자`, parse = Lark 파스 트리, sema = 심볼 테이블, ir = annotated AST.
+오류가 있으면 결과는 출력하지 않고 stderr에 `file:line:col: error[CODE]: message`만 쓴다.
+단계 하나에서 오류가 나면 그 단계에서 멈춘다(연쇄 오류 방지).
+
+## 코드 구조 (`plenum/`)
+
+| 파일 | 역할 |
+|---|---|
+| `grammar.lark` | 문법 원본 (터미널 + 규칙). `grammar.py`가 Lark 객체 하나로 만든다 (lalr, basic lexer) |
+| `lexer.py` | 1단계. `Lark.lex()` 결과에서 값 변환, LEX001–005 |
+| `parser.py` | 2단계. 대화형 파서로 토큰을 하나씩 넣으며 오류 복구 (SYN001 패닉 모드, SYN002 가짜 `}`) |
+| `ast_builder.py` | 2단계. 파스 트리 → AST. 메타데이터 모양 오류는 SYN005 |
+| `ast_nodes.py` | AST 노드. `# semantic이 채움` 칸(path, cast, Name.decl/external, Member.owner, Call.type) |
+| `semantic.py` | 3단계. 경로 기반 심볼 테이블, 데이터센터 스키마, 부모 타입 규칙, 이름 해석(SEM105), 함수 인자·결과 타입 |
+| `ir.py` | 4단계. annotated AST 출력 |
+| `compiler.py` | `run(path, phase)`: 파일 읽기(FIL001/002), 단계 실행, SYN003(빈 프로그램), SYN004(RecursionError) |
+| `__main__.py` | `--phase` 명령줄. 예외는 잡아서 종료 코드 1 |
+
+테스트: `tests/test_stages.py`(단위), `tests/test_cli.py`(run.sh 규칙, 기대 출력, 이상한 입력, errors.md 대조).
+`tests/cases/`: 단계마다 easy/medium/error 3개 + `expected/`. `tests/errors/<CODE>.usda`: 코드마다 그 오류를 내는 프로그램.
+문서: `docs/errors.md`, `docs/grammar.md`, `docs/AI_USAGE.md`(✏️ 칸은 팀원이 직접 채울 것). 예제: `examples/datacenter/`.
+
+## 설계 결정 (2026-12-02)
+
+- **IR = annotated AST** (사용자 결정. PDF: "Your IR could be annotated AST"). parse 단계는 파스 트리를 보여 주고,
+  IR은 semantic이 채운 정보(전체 경로, 이름 → 선언 `/A1.used:double`, `children.draw` → `/A1/*.draw`,
+  함수 결과 타입, `int -> double` 변환)를 보여 준다. 예전의 평평한 레코드 IR은 지웠다.
+- **데이터센터 전용으로 축소** (사용자 요청: 범용 USD 기능은 하지 않아도 됨).
+  - prim 타입: `Datacenter, Room, Rack, Server, Job, Group`. 스키마와 부모 규칙은 `semantic.py`의 `SCHEMA`, `PARENTS`.
+  - 값 타입: `int, double, string, bool, rel`. `check:*`는 bool, 어느 prim에나.
+  - 뺀 것: Xform/Scope/Mesh/Cube/Sphere, xformOp, visibility 등 기하 스키마, 벡터·배열 타입, 튜플, `uniform`, listop(prepend 등).
+  - 남긴 USD 구조 문법: `def/over/class`, `references`, `variants`/`variantSet`, `subLayers`, `defaultPrim`, `customData`.
+- **오류 코드에 단계 접두어** (사용자 요청): `FIL`, `LEX`, `SYN`, `SEM`(1xx 이름·prim, 2xx 타입·값, 3xx 함수, 4xx variant).
+  경고는 없다(예전 W103 → SEM402 오류).
+- 이름 검사: 같은 prim(variant 안이면 variant → prim)에서 찾는다. 속성을 먼저 모두 등록하고 검사하므로 뒤에 선언된 것도 된다.
+  `over` prim이나 `references`가 있는 prim에서 못 찾은 이름은 오류 대신 `external`.
+- 이름이 중복된 prim(SEM103)은 본문을 검사하지 않는다(SEM104 연쇄 방지).
+- 키워드는 IDENT와 우선순위가 같은 문자열 터미널이라 Lark가 IDENT로 읽은 뒤 키워드로 바꾼다. 우선순위를 바꾸면 깨진다.
+- lexer가 멈추지 않게: STRING/ASSET/PATH는 닫는 문자 없이도 매치, 알 수 없는 문자는 `BAD_CHAR.-1`.
+- Lark `v_args(meta=True)`는 공개 메서드를 전부 감싸므로 `ASTBuilder`의 헬퍼는 `_`로 시작한다.
+- LALR 충돌은 하나: `x = name (`는 함수 호출로 읽는다.
+
+## 알려진 이슈 / 미결 사항
+
+- `rel` 앞의 `custom`이 무시된다 → 스키마에 없는 관계 이름은 SEM106. 고칠지 사용자에게 물어봤고 아직 답이 없다.
+- 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. README에 적어 둠.
+- 2026-12-02 작업(PDF 요구사항 맞추기, 데이터센터 축소, 코드 접두어)은 **아직 커밋하지 않았다.** 커밋·푸시는 사용자가 요청할 때만.
+
+## 언어 교본 (저장소 밖: `../manual/`)
+
+- `Plenum_언어_교본.pdf`: A4, 47쪽, 한국어, 입문자용. 2026-12-02에 새 언어(데이터센터 전용, SEM 접두어, annotated AST IR) 기준으로 새로 만들었다.
+- 원본 `manual.md` + `build.py` + `style.css`. `cd ../manual && py build.py`로 다시 만든다.
+  ```` ```plenum PHASE EXPECT out ```` 예제와 `@include`(저장소 예제 파일)를 실제 컴파일러로 실행해서
+  기대(ok 또는 오류 코드 목록)와 다르면 PDF를 만들지 않는다. 출력 상자는 컴파일러 출력 그대로. 오류 코드 표와 문법 요약은
+  `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 56개 모두 통과.
+- **언어나 출력 형식을 바꾸면 `py build.py`를 다시 돌려서 교본도 맞춘다.** PDF 렌더링은 Chrome 헤드리스, 페이지 확인은 PyMuPDF.

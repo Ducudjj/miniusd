@@ -1,0 +1,18 @@
+Layer ir_medium.usda
+          defaultPrim "Room1"
+6:1       Prim /Room1 : Room (def)
+8:5         Attr /Room1.powerLimit : double = 8000.0 [W] (int -> double)
+9:5         Attr /Room1.used : double = sum(/Room1/*.used):double [W]
+10:5        Attr /Room1.headroom : double = remaining(/Room1.used:double, /Room1.powerLimit:double):double
+11:5        Attr /Room1.check:power : bool = fits(sum(/Room1/*.used):double, /Room1.powerLimit:double):bool
+13:5        Prim /Room1/A1 : Rack (def)
+14:22         ref @./classes/rack.usda@
+17:9          Attr /Room1/A1.machines : int = count(/Room1/A1/*.slot):int
+18:9          Attr /Room1/A1.check:full : bool = fits(/Room1/A1.machines:int, totalU:external):bool
+20:9          Prim /Room1/A1/com5 : Server (def)
+21:26           ref @./classes/server.usda@
+22:40           select variant spec = "gpu"
+25:13           Attr /Room1/A1/com5.slot : int = 1
+26:13           Attr /Room1/A1/com5.status : string = "maintenance"
+--- stderr ---
+--- exit 0 ---

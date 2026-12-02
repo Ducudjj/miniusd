@@ -1,0 +1,14 @@
+def Room "Room1"
+{
+    def Rack "A1"
+    {
+        double powerLimt = 3000
+        bool check:power = fits(used, 3000)
+        int totalU = 42.5
+    }
+
+    def Server "com5"
+    {
+        int slot = 0
+    }
+}

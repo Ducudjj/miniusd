@@ -1,0 +1,6 @@
+--- stderr ---
+ir_error.usda:5:24: error[SEM302]: fits() takes 2 argument(s), got 1
+ir_error.usda:6:5: error[SEM106]: unknown attribute name 'spare' for a Rack; declare it with 'custom' if it is user-defined
+ir_error.usda:6:36: error[SEM105]: undefined name 'limit' (no attribute 'limit' in prim /A1)
+ir_error.usda:7:20: error[SEM203]: type mismatch: 'machines' is int, but sum() returns double
+--- exit 2 ---

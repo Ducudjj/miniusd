@@ -1,0 +1,5 @@
+def Rack "A1"
+{
+    double powerLimit = 3000
+    double headroom = powerLimit
+}

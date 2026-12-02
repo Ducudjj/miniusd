@@ -1,0 +1,4 @@
+def Job "web"
+{
+    rel target = <Room1/A1/com5>
+}

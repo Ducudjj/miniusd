@@ -6,14 +6,13 @@ Lark가 만든 트리(lark.Tree)는 문법 규칙 모양 그대로다. 여기서
 
 문법은 메타데이터를 'IDENT = 값' 하나로 일반화해 두었다. references / variants /
 variantSets / subLayers / defaultPrim / customData처럼 뜻이 있는 항목은 여기서 골라내고,
-값의 모양이 틀리면 P001로 보고한 뒤 그 항목만 무시한다.
+값의 모양이 틀리면 SYN005로 보고한 뒤 그 항목만 무시한다.
 """
 from dataclasses import dataclass
 
-from lark import Token, Transformer, v_args
+from lark import Transformer, v_args
 
-from .ast_nodes import (Call, Layer, Literal, Member, Name, PrimSpec, Property,
-                        Reference, VariantSetSpec, VariantSpec)
+from .ast_nodes import Call, Layer, Literal, Member, Name, PrimSpec, Property, Reference, VariantSetSpec, VariantSpec
 from .diagnostics import Diagnostics, Loc
 
 
@@ -42,7 +41,7 @@ class ASTBuilder(Transformer):
         return Loc(self.file, x.line, x.column)
 
     def _bad(self, msg, loc):
-        self.diags.error("P001", msg, loc)
+        self.diags.error("SYN005", msg, loc)
 
     # ---------------- 값(식) ----------------
     def number(self, meta, ch):
@@ -70,9 +69,6 @@ class ASTBuilder(Transformer):
         return AssetLiteral("asset", a.value, self._loc(a),
                             target.value if target else None, self._loc(target) if target else None)
 
-    def tuple(self, meta, ch):
-        return Literal("tuple", [plain(x) for x in ch], self._loc(meta))
-
     def list(self, meta, ch):
         return Literal("list", list(ch), self._loc(meta))
 
@@ -86,7 +82,7 @@ class ASTBuilder(Transformer):
         return Name(ch[0].value, self._loc(ch[0]))
 
     def dict(self, meta, ch):
-        return Literal("dict", {k: v for k, v in ch}, self._loc(meta))
+        return Literal("dict", dict(ch), self._loc(meta))
 
     def dict_entry(self, meta, ch):
         return (ch[-2].value, ch[-1])     # [타입 이름] 키 = 값
@@ -96,7 +92,7 @@ class ASTBuilder(Transformer):
         return (ch[0], ch[1])
 
     def prim_meta_entry(self, meta, ch):
-        return (ch[-2], ch[-1])           # [listop] 키 = 값  (listop은 무시)
+        return (ch[0], ch[1])
 
     def layer_meta(self, meta, ch):
         return Meta(list(ch))
@@ -105,12 +101,8 @@ class ASTBuilder(Transformer):
     attr_meta = layer_meta
 
     # ---------------- 속성 ----------------
-    def type_name(self, meta, ch):
-        suffix = "[]" if len(ch) > 1 else ""
-        return (ch[0].value + suffix, self._loc(ch[0]))
-
     def attribute(self, meta, ch):
-        (type_name, tloc), name, *rest = ch
+        type_name, name, *rest = ch
         value, attr_meta = None, None
         for x in rest:
             if isinstance(x, Meta):
@@ -119,7 +111,8 @@ class ASTBuilder(Transformer):
                 value = x
         if isinstance(value, AssetLiteral) and value.target is not None:
             self._bad(f"unexpected prim path <{value.target}> after asset value", value.target_loc)
-        prop = Property(type_name, name.value, plain(value) if value is not None else None, tloc)
+        prop = Property(type_name.value, name.value, plain(value) if value is not None else None,
+                        self._loc(type_name))
         if attr_meta:
             for key, v in attr_meta.entries:
                 if key.value == "customData" and v.kind == "dict":
@@ -133,23 +126,13 @@ class ASTBuilder(Transformer):
         return Property("rel", name.value, plain(value) if value is not None else None, self._loc(kw), is_rel=True)
 
     def property(self, meta, ch):
-        *quals, prop = ch
+        *custom, prop = ch
         if not prop.is_rel:
-            prop.uniform = "uniform" in quals
-            prop.custom = "custom" in quals
+            prop.custom = bool(custom)
         return prop
-
-    def qualifier(self, meta, ch):
-        return ch[0].value
 
     def specifier(self, meta, ch):
         return ch[0]
-
-    def listop(self, meta, ch):
-        return ch[0]
-
-    def array_suffix(self, meta, ch):
-        return "[]"
 
     # ---------------- 구조 ----------------
     def body(self, meta, ch):
@@ -238,7 +221,7 @@ def plain(x):
     """AssetLiteral → 보통 Literal (AST 바깥으로 Lark 전용 정보가 새지 않게)."""
     if isinstance(x, AssetLiteral):
         return Literal("asset", x.value, x.loc)
-    if isinstance(x, Literal) and x.kind in ("list", "tuple"):
+    if isinstance(x, Literal) and x.kind == "list":
         return Literal(x.kind, [plain(i) for i in x.value], x.loc)
     return x
 
