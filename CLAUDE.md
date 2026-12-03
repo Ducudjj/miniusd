@@ -9,6 +9,8 @@
 - **로컬 환경**: Windows 11, 한국어 로케일(cp949).
   - `python`은 Microsoft Store 자리표시자라 실행되지 않는다. **`py`**(Python 3.14)를 쓴다: `py -m pytest -q`.
     Git Bash의 `./run.sh`는 알아서 `py`를 찾는다.
+  - **사용자는 VS Code의 Git Bash 터미널에서 `./run.sh`를 실행한다**(데모도 같은 방식). PowerShell에서 `.\run.sh`를 치면
+    `.sh` 연결 때문에 Git Bash 새 창이 떴다 바로 닫혀 출력이 안 보인다. PowerShell 안내는 필요 없다고 사용자가 말했다.
   - Lark 1.3.1, pytest, ruff 설치됨.
   - 파일을 읽고 쓸 때는 항상 `encoding="utf-8"`을 지정한다(경로에 한글 `문서`가 있다).
   - Bash 도구에서 heredoc으로 Python 코드를 넘길 때 `"\n"` 같은 이스케이프가 깨진 적이 있다. 짧은 수정은 Edit 도구로.
@@ -84,7 +86,11 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 
 - `rel` 앞의 `custom`이 무시된다 → 스키마에 없는 관계 이름은 SEM106. 고칠지 사용자에게 물어봤고 아직 답이 없다.
 - 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. README에 적어 둠.
-- 2026-12-02 작업(PDF 요구사항 맞추기, 데이터센터 축소, 코드 접두어)은 **아직 커밋하지 않았다.** 커밋·푸시는 사용자가 요청할 때만.
+- 빈 파일을 `--phase lex`에서도 오류(종료 코드 2)로 할지 제안했고 아직 답이 없다.
+- `ir-only` → `main` PR은 제안만 했고 요청받지 않았다.
+- 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다.
+  커밋·푸시는 사용자가 요청할 때만. 데모 체크리스트 PDF는 수업 자료라 커밋하지 않는다(사용자 결정).
+- 남은 일(팀원 몫): `docs/AI_USAGE.md`의 ✏️ 칸 채우기, 데모 리허설.
 
 ## 언어 교본 (저장소 밖: `../manual/`)
 
