@@ -28,8 +28,27 @@ composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 
 ## 브랜치
 
 - **`ir-only`: 작업 브랜치** (2026-12-02 사용자가 다시 확인).
-- `main`: 손으로 짠 전체 파이프라인(9단계, 백엔드 포함, composition 제외). `simple`: main을 IR까지 줄인 별도 작업.
-  `feature/composition`: 첫 커밋. 셋 다 지금 방향과 다르다. 참고만 한다.
+- `main`, `simple`, `feature/composition`(첫 커밋)은 지금 방향과 다르다. 참고만 한다.
+- 2026-12-03에 `main`, `simple`을 전부 읽고 `ir-only`와 비교했다. 어느 브랜치로 낼지는 아직 정하지 않았다(사용자 몫).
+
+| | `main` | `simple` | `ir-only` |
+|---|---|---|---|
+| 규모 | 약 2,600줄, 9단계, 테스트 148 | 약 1,500줄, 테스트 141 (`9d6d973`) | 약 1,400줄, 4단계, 테스트 134 |
+| lexer, parser | 손으로 짬 (글자 단위, 재귀 하강), 의존성 없음 | main과 같음 | Lark (LALR) + `ast_builder.py` |
+| prim 타입 | 범용 USD: Xform/Scope/Mesh/Cube/Sphere | main과 같음 | 데이터센터 6개, `SCHEMA`·`PARENTS` |
+| 값 타입 | int float double string token bool asset, 벡터, 배열, 튜플, uniform, listop | main과 같음 | int double string bool rel |
+| 랙·서버 구분 | 가진 속성으로 (`totalU`, `slot`) | main과 같음 | prim 타입으로 |
+| composition 문법 | P005 오류 | main과 같음 | 받아들임, 못 찾은 이름은 `external` |
+| 함수 계산 | 함 (E401 순환, E404 단위, `usage()` 스냅샷) | 함 (E404 단위 검사 없음, `usage`는 인자 3개만) | 안 함 (타입만) |
+| 데이터센터 규칙 | E301–E307, 원인 추적 줄 | E301–E307, 한 줄 메시지 | 범위 밖 |
+| IR | 평평한 PRIM/ATTR 레코드 + 상수 접기 + 죽은 레코드 제거 | main과 같음 (`ir.py` 하나) | annotated AST |
+| 부가 기능 | 백엔드 usda/obj, report, plan, `--explain`, `-O0` | 없음 | 없음 |
+| 오류 코드 | F/L/P/E + 경고 W202 | main과 같음 (E404 없음) | FIL/LEX/SYN/SEM, 경고 없음 |
+| 문서 | `docs/DEMO_GUIDE_ko.md` 있음 | main과 같음 | 이 CLAUDE.md, 교본 PDF |
+
+- `main`과 `simple`에 같이 있는 문서 문제: `docs/errors.md`가 없는 파일 `tests/test_errors_doc.py`를 언급한다
+  (실제 검사는 `tests/test_cli.py`). `semantic.py` 주석에 옛 명령 `emit symbols`가 남아 있다.
+- 이 CLAUDE.md는 `ir-only`에만 있다. 다른 브랜치로 checkout하면 보이지 않는다.
 
 ## 실행
 
@@ -88,7 +107,8 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. README에 적어 둠.
 - 빈 파일을 `--phase lex`에서도 오류(종료 코드 2)로 할지 제안했고 아직 답이 없다.
 - `ir-only` → `main` PR은 제안만 했고 요청받지 않았다.
-- 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다.
+- 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다(`64db94e`).
+  브랜치 비교 표를 넣은 수정도 같은 날 커밋·푸시했다.
   커밋·푸시는 사용자가 요청할 때만. 데모 체크리스트 PDF는 수업 자료라 커밋하지 않는다(사용자 결정).
 - 남은 일(팀원 몫): `docs/AI_USAGE.md`의 ✏️ 칸 채우기, 데모 리허설.
 
