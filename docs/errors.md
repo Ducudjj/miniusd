@@ -18,7 +18,11 @@ The first three letters of a code say **which phase found the error**:
 | `SEM` | semantic analysis | `plenum/semantic.py` |
 
 `SEM` codes are grouped: `SEM1xx` names and prims, `SEM2xx` types and values, `SEM3xx` built-in functions,
-`SEM4xx` variants.
+`SEM4xx` variants, `SEM5xx` datacenter rules.
+
+The `SEM5xx` rules run last, only when the other semantic checks found no error. Functions are not computed, so they
+use only numbers written in the file. A value they do not know (a function call, a value from a referenced file or a
+variant, a target in another file) is skipped, and an unknown `heightU` counts as 1: only certain mistakes are errors.
 
 A phase that finds errors stops the compiler after that phase, so the next phase never sees a broken program.
 
@@ -59,3 +63,6 @@ happens, and that the compiler cannot print a code that is missing from this lis
 | SEM304 | A bare name used as a value; names can only be function arguments. | [`SEM304.usda`](../tests/errors/SEM304.usda) |
 | SEM401 | The selected variant does not exist in the variantSet. | [`SEM401.usda`](../tests/errors/SEM401.usda) |
 | SEM402 | A variantSet that is not listed in the prim's `variantSets` metadata. | [`SEM402.usda`](../tests/errors/SEM402.usda) |
+| SEM501 | Two servers in the same rack use overlapping slots (`slot` to `slot + heightU - 1`). | [`SEM501.usda`](../tests/errors/SEM501.usda) |
+| SEM502 | A server does not fit in its rack: `slot + heightU - 1` is larger than `totalU`. | [`SEM502.usda`](../tests/errors/SEM502.usda) |
+| SEM503 | A job's `target` is a prim in this file that is not a `Server`. | [`SEM503.usda`](../tests/errors/SEM503.usda) |

@@ -68,6 +68,7 @@ Removed from USD on purpose: `uniform`, list operations (`prepend`, `append`, `a
 | `Group` | (none; for grouping and `custom` attributes) | `Datacenter`, `Room`, `Group` |
 
 - Any prim may have rules named `check:<name>` of type `bool`.
+- Servers in one rack must not share a slot (`SEM501`) and must fit under `totalU` (`SEM502`). A job's `target` must be a `Server` (`SEM503`).
 - Other names must be marked `custom` (`custom double loadLimit = 90`, `custom rel backupOf = </S2>`).
 - A prim at the top of a file can be any type (class files such as `classes/server.usda`).
 - An `over` prim has no type, so it may use any attribute from any schema, and its children are not checked

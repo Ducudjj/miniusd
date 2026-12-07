@@ -187,6 +187,54 @@ def test_custom_attribute_and_over_are_allowed():
     assert not sem('def Group "g" { custom double myValue = 1 }  over "DC" { int totalU = 3 }')[2].items
 
 
+RACK = 'def Rack "A" {{ int totalU = 4  {} }}'
+SRV = 'def Server "{}" {{ {} }}'
+
+
+def codes(src):
+    return sem(src)[2].codes()
+
+
+@pytest.mark.parametrize("servers,want", [
+    ([SRV.format("a", "int slot = 1"), SRV.format("b", "int slot = 2")], []),
+    ([SRV.format("a", "int slot = 1  int heightU = 2"), SRV.format("b", "int slot = 2")], ["SEM501"]),
+    ([SRV.format("a", "int slot = 3"), SRV.format("b", "int slot = 3")], ["SEM501"]),
+    ([SRV.format("a", "int slot = 4")], []),
+    ([SRV.format("a", "int slot = 4  int heightU = 2")], ["SEM502"]),
+    ([SRV.format("a", "int slot = 5")], ["SEM502"]),
+])
+def test_rack_slot_rules(servers, want):
+    assert codes(RACK.format(" ".join(servers))) == want
+
+
+def test_rack_rules_skip_unknown_values():
+    # heightU를 모르면 1로 본다 (references로 온 서버): 2와 3은 안 겹친다
+    assert codes('over "A" { def Server "a" ( references = @s.usda@ ) { int slot = 2 } '
+                 'def Server "b" ( references = @s.usda@ ) { int slot = 3 } }') == []
+    # totalU를 모르면 높이 검사는 하지 않지만 겹침은 검사한다
+    assert codes('over "A" { def Server "a" { int slot = 99 } def Server "b" { int slot = 99 } }') == ["SEM501"]
+    # 슬롯이 함수 호출이거나 variant 안에 있으면 모르는 값
+    assert codes('def Rack "A" { int totalU = 1  def Server "a" ( variantSets = "v" ) '
+                 '{ variantSet "v" = { "x" { int slot = 5 } } } }') == []
+
+
+def test_rules_run_only_without_other_semantic_errors():
+    assert codes('def Rack "A" { int totalU = 1  def Server "a" { int slot = 2  int cores = "x" } }') == ["SEM203"]
+
+
+@pytest.mark.parametrize("target,want", [
+    ("</R/A/s>", []),
+    ("</R/A>", ["SEM503"]),
+    ("</R/A.totalU>", ["SEM503"]),
+    ("</Elsewhere/s>", []),                      # 다른 파일에 있을 수 있다
+    ("[</R/A/s>, </R>]", ["SEM503"]),
+])
+def test_job_target_rule(target, want):
+    src = ('def Room "R" { def Rack "A" { int totalU = 4  def Server "s" { int slot = 1 } } } '
+           f'def Group "G" {{ def Job "j" {{ rel target = {target} }} }}')
+    assert codes(src) == want
+
+
 def test_custom_relationship_is_allowed():
     assert not sem('def Server "S1" { custom rel backupOf = </S2> }  def Server "S2" {}')[2].items
     _, _, d = sem('def Server "S1" { rel backupOf = </S2> }  def Server "S2" {}')

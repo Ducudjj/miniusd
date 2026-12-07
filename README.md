@@ -110,6 +110,7 @@ ruff check plenum tests      # lint (config in ruff.toml)
 - **One file at a time.** `subLayers` and `references` are parsed and shown in the IR, but the files they point to
   are not read. Combining layers (USD composition) is out of scope. Because of that, a name in an `over` prim or a
   prim with `references` that is not declared in this file is marked `external` instead of being an error.
-- The compiler does not compute function values or check datacenter rules such as overlapping slots. `check:`
-  rules are type-checked only.
+- The compiler does not compute function values. `check:` rules are type-checked only. Datacenter rules
+  (`SEM501`–`SEM503`: overlapping slots, a server taller than its rack, a job that targets something other than a
+  server) use only numbers written in the file, and skip values they cannot know.
 - An empty file is valid for `--phase lex` (it has no tokens, only `EOF`). From `--phase parse` on, it is `SYN003`.

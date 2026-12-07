@@ -1,0 +1,18 @@
+#usda 1.0
+
+# com5 (U1-2)와 com6 (U2)이 2번 슬롯을 같이 쓴다
+def Rack "A1"
+{
+    int totalU = 42
+
+    def Server "com5"
+    {
+        int slot = 1
+        int heightU = 2
+    }
+
+    def Server "com6"
+    {
+        int slot = 2
+    }
+}

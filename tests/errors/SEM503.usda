@@ -1,0 +1,22 @@
+#usda 1.0
+
+# 작업은 서버에 배정해야 하는데 랙을 가리킨다
+def Room "Room1"
+{
+    def Rack "A1"
+    {
+        def Server "com5"
+        {
+            int slot = 1
+        }
+    }
+}
+
+def Group "Jobs"
+{
+    def Job "WebAPI"
+    {
+        int reqCores = 8
+        rel target = </Room1/A1>
+    }
+}

@@ -1,0 +1,13 @@
+#usda 1.0
+
+# 2U 서버를 42U 랙의 42번 슬롯에 꽂으면 U42-43: 랙 위로 삐져나온다
+def Rack "A1"
+{
+    int totalU = 42
+
+    def Server "com5"
+    {
+        int slot = 42
+        int heightU = 2
+    }
+}

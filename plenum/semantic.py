@@ -23,6 +23,9 @@
     스키마에 없는 이름은 'custom'으로 사용자 정의임을 밝혀야 한다. 아니면 SEM106 (비슷한 이름 제안).
     어느 타입 안에 들어갈 수 있는지도 정해져 있다 (PARENTS). 예: Server는 Rack 안에만 (SEM107).
 
+데이터센터 규칙 (SEM5xx, rules.py)
+    위 검사가 오류 없이 끝나면 마지막 패스로 슬롯 겹침, 랙 높이 초과, 작업 대상을 검사한다.
+
 AST에 적는 것
     PrimSpec.path, Property.path   전체 경로
     Property.cast                  암시적 변환 (double powerLimit = 3000 → "int -> double", 값도 3000.0으로)
@@ -35,6 +38,7 @@ from dataclasses import dataclass
 
 from .ast_nodes import Call, Layer, Literal, Member, Name, PrimSpec
 from .diagnostics import Diagnostics, Loc
+from .rules import check_rules
 
 VALUE_TYPES = {"int", "double", "string", "bool", "rel"}
 NUMERIC = {"int", "double"}
@@ -318,4 +322,6 @@ class SemanticChecker:
 def check(layer: Layer, diags: Diagnostics) -> SymbolTable:
     c = SemanticChecker(diags)
     c.check_layer(layer)
+    if not diags.has_errors():          # 이름·타입이 틀린 상태에서 규칙을 보면 엉뚱한 오류가 연달아 나온다
+        check_rules(layer, c.symbols, diags)
     return c.symbols

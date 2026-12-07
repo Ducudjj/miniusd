@@ -23,7 +23,8 @@ EC3204 컴파일러 수업 프로젝트. 요구사항은 저장소 루트의 `Co
 (데모 Zoom 10분, **마지막 push 12월 9일 오후 2시** (12월 6일에서 연기됨, 2026-12-07 사용자 알림), 두 사람 모두 발표).
 
 **목표는 IR 생성까지.** 파일 하나를 받아 `lexer → parser → semantic → IR` 4단계.
-composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 검증(슬롯 겹침 등), 최적화, 백엔드는 범위 밖.
+composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는 범위 밖.
+데이터센터 규칙은 함수 계산 없이 할 수 있는 정적 검사만 한다(SEM5xx, 2026-12-08 추가).
 
 ## 브랜치
 
@@ -54,7 +55,7 @@ composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 
 
 ```bash
 ./run.sh --phase lex|parse|sema|ir FILE     # PDF가 정한 명령. 0 = 정상, 2 = 잘못된 프로그램, 1 = 컴파일러 버그
-py -m pytest -q                             # 135개
+py -m pytest -q                             # 151개
 py -m ruff check plenum tests
 py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 만들기 (출력을 일부러 바꿨을 때만)
 ```
@@ -73,6 +74,7 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 | `ast_builder.py` | 2단계. 파스 트리 → AST. 메타데이터 모양 오류는 SYN005 |
 | `ast_nodes.py` | AST 노드. `# semantic이 채움` 칸(path, cast, Name.decl/external, Member.owner, Call.type) |
 | `semantic.py` | 3단계. 경로 기반 심볼 테이블, 데이터센터 스키마, 부모 타입 규칙, 이름 해석(SEM105), 함수 인자·결과 타입 |
+| `rules.py` | 3단계 마지막 패스. 데이터센터 규칙 SEM501(슬롯 겹침), SEM502(랙 높이 초과), SEM503(작업 대상이 서버 아님) |
 | `ir.py` | 4단계. annotated AST 출력 |
 | `compiler.py` | `run(path, phase)`: 파일 읽기(FIL001/002), 단계 실행, SYN003(빈 프로그램), SYN004(RecursionError) |
 | `__main__.py` | `--phase` 명령줄. 예외는 잡아서 종료 코드 1 |
@@ -100,6 +102,12 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - lexer가 멈추지 않게: STRING/ASSET/PATH는 닫는 문자 없이도 매치, 알 수 없는 문자는 `BAD_CHAR.-1`.
 - Lark `v_args(meta=True)`는 공개 메서드를 전부 감싸므로 `ASTBuilder`의 헬퍼는 `_`로 시작한다.
 - LALR 충돌은 하나: `x = name (`는 함수 호출로 읽는다.
+- **데이터센터 규칙 (2026-12-08, 사용자 결정: 함수 계산은 하지 않고 정적 규칙만)**: `rules.py`, semantic의 마지막 패스.
+  다른 SEM 오류가 없을 때만 돈다. 파일에 정수 리터럴로 적힌 값만 보고 모르는 값은 건너뛴다(확실히 틀린 것만 오류).
+  모르는 `heightU`는 1로 친다(하한이라 겹침 판정이 안전). variant 안의 값·prim은 보지 않는다.
+  랙은 `def Rack`이나 타입 없는 `over`. `totalU`를 모르면 높이 검사(SEM502)만 건너뛴다.
+  관계 대상이 존재하는지(simple의 E206)는 **넣지 않았다**: 대상이 다른 파일에 있는 게 정상이다(`jobs.usda` → `ops.usda`).
+  SEM503도 대상이 이 파일에 있을 때만. 함수 계산이 필요한 것(simple의 E302 `check:` 거짓, E305 용량, E307 down)은 없음.
 
 ## 알려진 이슈 / 미결 사항
 
@@ -119,5 +127,5 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - 원본 `manual.md` + `build.py` + `style.css`. `cd ../manual && py build.py`로 다시 만든다.
   ```` ```plenum PHASE EXPECT out ```` 예제와 `@include`(저장소 예제 파일)를 실제 컴파일러로 실행해서
   기대(ok 또는 오류 코드 목록)와 다르면 PDF를 만들지 않는다. 출력 상자는 컴파일러 출력 그대로. 오류 코드 표와 문법 요약은
-  `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 57개 모두 통과.
+  `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 60개 모두 통과.
 - **언어나 출력 형식을 바꾸면 `py build.py`를 다시 돌려서 교본도 맞춘다.** PDF 렌더링은 Chrome 헤드리스, 페이지 확인은 PyMuPDF.
