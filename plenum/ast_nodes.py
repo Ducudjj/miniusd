@@ -52,9 +52,7 @@ def expr_to_str(e) -> str:
         return e.name
     if isinstance(e, Member):
         return f"{e.obj}.{e.attr}"
-    if isinstance(e, Call):
-        return f"{e.func}({', '.join(expr_to_str(a) for a in e.args)})"
-    return str(e)
+    return f"{e.func}({', '.join(expr_to_str(a) for a in e.args)})"   # 남은 경우: Call
 
 
 def format_literal(lit: Literal) -> str:
@@ -103,7 +101,7 @@ class Layer:
     prims: list = field(default_factory=list)
 
 
-# ---------- AST 출력 (emit ast) ----------
+# ---------- AST 출력 (--phase parse) ----------
 def dump_ast(layer: Layer) -> str:
     out = [f"Layer({layer.file})"]
 

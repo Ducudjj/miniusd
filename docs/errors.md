@@ -4,7 +4,7 @@ Every error has one line: `file:line:col: error[CODE]: message`.
 The program exits with code **2** when it has any error, and **0** when it only has warnings.
 
 Every code below has a small program in `tests/errors/` that makes it happen.
-`tests/test_errors_doc.py` checks that each listed code really fires, and that the
+`tests/test_cli.py` checks that each listed code really fires, and that the
 compiler cannot print a code that is missing from this list.
 
 | Prefix | Phase |

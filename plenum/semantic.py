@@ -13,7 +13,7 @@
       3) xformOpOrder에 적힌 op가 그 prim의 속성으로 있는지 (E207)
     그래서 검사를 두 번에 나눈다: 먼저 전체를 걸으며 등록하고,
     다 등록한 뒤에 rel 대상을 확인한다 (rel이 뒤쪽에 정의된 prim을 가리킬 수 있으므로).
-    python -m plenum emit symbols FILE 로 볼 수 있다.
+    ./run.sh --phase sema FILE 로 볼 수 있다.
 
 스키마
     prim 타입마다 쓸 수 있는 속성 이름과 타입이 정해져 있다 (USD 스키마 축소판).
@@ -92,9 +92,8 @@ def literal_matches(type_name: str, lit: Literal) -> bool:
         return k == "bool" or (k == "int" and lit.value in (0, 1))
     if type_name == "asset":
         return k == "asset"
-    if type_name in VECTOR_TYPES:
-        return k == "tuple" and len(lit.value) == 3 and all(x.kind in ("int", "float") for x in lit.value)
-    return True
+    # 남은 경우: 벡터 타입 (float3, color3f, ...)
+    return k == "tuple" and len(lit.value) == 3 and all(x.kind in ("int", "float") for x in lit.value)
 
 
 def describe_literal(lit: Literal) -> str:
