@@ -58,8 +58,6 @@ def build_scene(layer: Layer) -> Stage:
 
     def add(p: PrimSpec, parent: str):
         path = f"{parent}/{p.name}"
-        if path in stage.prims:          # 이름 중복은 의미 분석(E104)에서 이미 보고됨: 첫 번째만 사용
-            return
         prim = StagePrim(path, p.specifier, p.type_name)
         for pr in p.properties:
             prim.resolved.setdefault(pr.name, Opinion(pr.value, pr.loc, pr))

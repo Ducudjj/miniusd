@@ -102,16 +102,12 @@ class Evaluator:
         if any(a is None for a in args):
             return None
         f = c.func
-        if f in ("sum", "max", "min", "count"):
+        if f in ("sum", "count"):
             if not isinstance(args[0], ListValue):
                 self.diags.error("E403", f"{f}() expects a list like children.<attr>", c.loc)
                 return None
             nums = [v.v for _, v in args[0].items]
-            if f == "count":
-                return Value(len(nums))
-            if f == "sum":
-                return Value(sum(nums))
-            return Value((max if f == "max" else min)(nums) if nums else 0)
+            return Value(len(nums) if f == "count" else sum(nums))
         if f in ("fits", "remaining"):
             a, b = args
             if isinstance(a, ListValue) or isinstance(b, ListValue):
@@ -127,7 +123,7 @@ class Evaluator:
                 and target.kind == "path" and isinstance(attr, Literal) and attr.kind == "string"):
             self.diags.error("E403", 'usage() expects (@file@, </path>, "attribute")', c.loc)
             return None
-        snap = self.load_snapshot(file.value, c)
+        snap = self.load_snapshot(file.value)
         if snap is None:
             return None
         if target.value not in snap.stage.prims:
@@ -138,7 +134,7 @@ class Evaluator:
             self.diags.error("E403", f"usage(): <{target.value}> has no attribute '{args[2].v}'", c.loc)
         return v
 
-    def load_snapshot(self, asset, c):
+    def load_snapshot(self, asset):
         """스냅샷 파일을 읽어 lexer~scene 단계를 거친 뒤, 그 파일용 Evaluator를 돌려준다."""
         from .parser import parse  # 순환 import를 피하려고 함수 안에서 import
         from .scene import build_scene
@@ -146,10 +142,7 @@ class Evaluator:
         path = os.path.normpath(os.path.join(self.base_dir, asset))
         if path not in self.snapshots:
             name = os.path.basename(path)
-            if not os.path.isfile(path):
-                self.diags.error("E405", f"usage(): cannot open snapshot file '{asset}'", c.loc)
-                return None
-            text = read_source(path, name, self.diags)
+            text = read_source(path, name, self.diags)     # 없으면 F001, 텍스트가 아니면 F002
             if text is None:
                 return None
             layer = parse(text, name, self.diags)

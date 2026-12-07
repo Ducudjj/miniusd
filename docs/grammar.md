@@ -56,7 +56,6 @@ meta_value     = literal | IDENT
 | 함수 | 의미 | 결과 |
 |---|---|---|
 | `sum(children.x)` | 자식들의 x 합 | 숫자 |
-| `max(children.x)` / `min(children.x)` | 최대 / 최소 | 숫자 |
 | `count(children.x)` | x를 가진 자식 수 | 정수 |
 | `fits(a, b)` | a ≤ b 인가 | bool |
 | `remaining(a, b)` | b − a | 숫자 |

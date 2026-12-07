@@ -14,14 +14,14 @@
      C 컴파일러가 x = 3 * 4 를 x = 12 로 바꾸는 것과 같다. 내장함수가 모두 순수 함수라서 안전하다.
   3. 패스 2, 죽은 레코드 제거 (dead code elimination): 결과에 영향 없는 레코드를 지운다.
        - xformOpOrder에 없는 xformOp:* (USD는 목록에 있는 변환만 적용하므로 써 놓고 안 쓰는 값)
-       - 기본값과 같은 값: visibility = "inherited", purpose = "default"
+       - 기본값과 같은 값: visibility = "inherited"
        - 속성도 자식도 없는 over (자식을 지우면 부모가 새로 빌 수 있어서 반복)
 """
 from dataclasses import dataclass, replace
 
 from .ast_nodes import Call, Literal, expr_to_str
 
-FALLBACKS = {"visibility": "inherited", "purpose": "default"}
+FALLBACKS = {"visibility": "inherited"}
 
 
 @dataclass

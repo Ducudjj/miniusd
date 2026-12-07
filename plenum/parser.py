@@ -198,30 +198,27 @@ class Parser:
                     return
 
     def parse_meta_value(self):
-        """메타데이터 값 하나 (dict 포함). 읽기만 하고 쓰지 않는다."""
+        """메타데이터 값 하나 (dict 포함). 읽기만 하고 버린다."""
         if self.at_punct("{"):
             self.next()
-            d = {}
             while not self.at_punct("}"):
                 if self.at("EOF"):
                     self.fail("expected '}' to close dictionary")
                 if self.at("IDENT") and self.look().kind == "IDENT":
                     self.next()   # 'string unit = ...'의 타입 이름
-                key = self.expect("IDENT", what="dictionary key")
+                self.expect("IDENT", what="dictionary key")
                 self.expect("PUNCT", "=")
-                d[key.value] = self.parse_meta_value()
+                self.parse_meta_value()
                 self.skip_separators()
             self.next()
-            return Literal("dict", d, self.cur.loc)
-        if self.at("ASSET"):
-            a = self.next()
-            if self.at("PATH"):
+        elif self.at("ASSET"):
+            self.next()
+            if self.at("PATH"):                 # @./geom.usda@</Bottle>
                 self.next()
-            return Literal("asset", a.value, a.loc)
-        if self.at("IDENT"):
-            t = self.next()
-            return Literal("string", t.value, t.loc)
-        return self.parse_expr()
+        elif self.at("IDENT"):                  # defaultPrim = World 처럼 따옴표 없는 값
+            self.next()
+        else:
+            self.parse_expr()
 
     def skip_separators(self):
         while self.at_punct(",") or self.at_punct(";"):
@@ -267,41 +264,36 @@ class Parser:
         if t.kind == "KW" and t.value in ("true", "false"):
             self.next()
             return Literal("bool", t.value == "true", t.loc)
-        if t.kind == "PUNCT" and t.value in "([":
-            close = ")" if t.value == "(" else "]"
+        if t.kind == "PUNCT" and t.value in "([":     # (1, 2, 3) 또는 [1, 2, 3]
             self.next()
-            items = []
-            while not self.at_punct(close):
-                if self.at("EOF"):
-                    self.fail(f"expected '{close}'")
-                items.append(self.parse_expr())
-                if self.at_punct(","):
-                    self.next()
-                elif not self.at_punct(close):
-                    self.fail(f"expected ',' or '{close}', got {self.describe(self.cur)}")
-            self.next()
-            return Literal("tuple" if close == ")" else "list", items, t.loc)
+            if t.value == "(":
+                return Literal("tuple", self.parse_items(")"), t.loc)
+            return Literal("list", self.parse_items("]"), t.loc)
         if t.kind == "IDENT":
             self.next()
             if self.at_punct("("):            # 함수 호출 (Plenum 확장)
                 self.next()
-                args = []
-                while not self.at_punct(")"):
-                    if self.at("EOF"):
-                        self.fail("expected ')' to close function call")
-                    args.append(self.parse_expr())
-                    if self.at_punct(","):
-                        self.next()
-                    elif not self.at_punct(")"):
-                        self.fail(f"expected ',' or ')', got {self.describe(self.cur)}")
-                self.next()
-                return Call(t.value, args, t.loc)
+                return Call(t.value, self.parse_items(")"), t.loc)
             if self.at_punct("."):            # children.draw
                 self.next()
                 attr = self.expect("IDENT", what="attribute name after '.'")
                 return Member(t.value, attr.value, t.loc)
             return Name(t.value, t.loc)
         self.fail(f"expected value, got {self.describe(t)}")
+
+    def parse_items(self, close):
+        """여는 괄호 다음부터 close까지, 쉼표로 구분한 식 목록 (튜플, 리스트, 함수 인자 공통)."""
+        items = []
+        while not self.at_punct(close):
+            if self.at("EOF"):
+                self.fail(f"expected '{close}'")
+            items.append(self.parse_expr())
+            if self.at_punct(","):
+                self.next()
+            elif not self.at_punct(close):
+                self.fail(f"expected ',' or '{close}', got {self.describe(self.cur)}")
+        self.next()
+        return items
 
 
 def parse(text: str, filename: str, diags: Diagnostics) -> Layer:

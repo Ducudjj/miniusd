@@ -1,4 +1,0 @@
-def Scope "j"
-{
-    rel target = <DC/A1>
-}

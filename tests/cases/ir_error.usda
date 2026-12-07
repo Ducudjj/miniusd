@@ -1,4 +1,6 @@
-# every file is fine on its own, but the rack is over its power limit and two servers overlap
+# every line is valid syntax and every type is right, but the datacenter rules fail:
+# rack power over its limit, two servers overlap, one sticks out of the rack,
+# and the jobs overload a server, target a rack, and land on a server that is down
 def Xform "A1"
 {
     int totalU = 42
@@ -10,6 +12,8 @@ def Xform "A1"
     {
         int slot = 1
         int heightU = 2
+        int cores = 32
+        int memoryGB = 128
         double draw = 1500
     }
 
@@ -17,6 +21,41 @@ def Xform "A1"
     {
         int slot = 2
         int heightU = 2
+        int cores = 32
+        int memoryGB = 128
         double draw = 1800
+    }
+
+    def Xform "com7"
+    {
+        int slot = 42
+        int heightU = 2
+        int cores = 16
+        int memoryGB = 64
+        string status = "down"
+    }
+}
+
+def Scope "Jobs"
+{
+    def Scope "train"
+    {
+        int reqCores = 80
+        int reqMemoryGB = 64
+        rel target = </A1/com5>
+    }
+
+    def Scope "web"
+    {
+        int reqCores = 4
+        int reqMemoryGB = 8
+        rel target = </A1>
+    }
+
+    def Scope "batch"
+    {
+        int reqCores = 8
+        int reqMemoryGB = 16
+        rel target = </A1/com7>
     }
 }

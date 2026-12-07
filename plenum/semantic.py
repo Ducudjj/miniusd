@@ -35,17 +35,16 @@ ALL_TYPES = SCALAR_TYPES | VECTOR_TYPES | {t + "[]" for t in SCALAR_TYPES | VECT
 NUMERIC = {"int", "float", "double"}
 
 # ---- 스키마: 속성 이름 -> 허용 타입 ----
-IMAGEABLE = {"visibility": {"token"}, "purpose": {"token"}}
+IMAGEABLE = {"visibility": {"token"}}
 XFORMABLE = {**IMAGEABLE, "xformOpOrder": {"token[]"}}
-GPRIM = {**XFORMABLE, "displayColor": {"color3f", "color3f[]"}, "primvars:displayColor": {"color3f[]"},
-         "doubleSided": {"bool"}, "extent": {"float3[]"}}
+GPRIM = {**XFORMABLE, "displayColor": {"color3f", "color3f[]"}}
 PRIM_ATTRS = {
     "Scope": IMAGEABLE,                       # Scope는 변환(transform)이 없다
     "Xform": XFORMABLE,
     "Cube": {**GPRIM, "size": {"double"}},
     "Sphere": {**GPRIM, "radius": {"double"}},
     "Mesh": {**GPRIM, "points": {"point3f[]"}, "faceVertexCounts": {"int[]"},
-             "faceVertexIndices": {"int[]"}, "normals": {"normal3f[]"}},
+             "faceVertexIndices": {"int[]"}},
 }
 ANY_PRIM_ATTRS = {k: v for d in PRIM_ATTRS.values() for k, v in d.items()}
 
@@ -57,23 +56,15 @@ DC_ATTRS = {
     "reqCores": {"int"}, "reqMemoryGB": {"int"}, "cpuUsage": {"double"}, "target": {"rel"},
 }
 
-# 이름공간(namespace): 접두어로 시작하는 이름은 이 타입이면 허용 (None = 아무 타입)
-NAMESPACES = {"xformOp:": {"float3", "double3"}, "check:": {"bool"}, "primvars:": None, "material:": {"rel"}}
-
-# 정해진 값만 허용하는 token/string 속성
-ALLOWED_VALUES = {"visibility": {"inherited", "invisible"}, "purpose": {"default", "render", "proxy", "guide"},
-                  "status": {"up", "down", "maintenance"}}
+# 이름공간(namespace): 접두어로 시작하는 이름은 이 타입이면 허용
+NAMESPACES = {"xformOp:": {"float3", "double3"}, "check:": {"bool"}, "material:": {"rel"}}
 
 # 내장함수: 이름 -> (인자 개수, 결과 타입 종류)
 BUILTINS = {
-    "sum": (1, "number"), "max": (1, "number"), "min": (1, "number"), "count": (1, "number"),
+    "sum": (1, "number"), "count": (1, "number"),
     "fits": (2, "bool"), "remaining": (2, "number"),
     "usage": (3, "number"),          # usage(@스냅샷 파일@, </경로>, "속성")
 }
-
-# 데이터센터 도메인 규칙: 양수 / 음수 불가
-POSITIVE = {"slot", "heightU", "totalU", "cores", "memoryGB", "reqCores", "reqMemoryGB"}
-NON_NEGATIVE = {"draw", "powerLimit"}
 
 
 def literal_matches(type_name: str, lit: Literal) -> bool:
@@ -94,12 +85,6 @@ def literal_matches(type_name: str, lit: Literal) -> bool:
         return k == "asset"
     # 남은 경우: 벡터 타입 (float3, color3f, ...)
     return k == "tuple" and len(lit.value) == 3 and all(x.kind in ("int", "float") for x in lit.value)
-
-
-def describe_literal(lit: Literal) -> str:
-    if lit.kind == "tuple":
-        return f"tuple of {len(lit.value)}"
-    return lit.kind
 
 
 @dataclass
@@ -152,10 +137,7 @@ class SemanticChecker:
             # 파일이 하나뿐이라 over가 덧칠할 원본이 어디에도 없다. USD에서는 합법이므로 경고.
             self.diags.warning("W202", f"'over \"{p.name}\"': <{path}> is not defined anywhere "
                                        f"(over only modifies an existing prim)", p.loc)
-        if p.type_name is None and p.specifier == "def":
-            self.diags.error("E107", f"'def \"{p.name}\"' needs a prim type "
-                                     f"({', '.join(sorted(PRIM_TYPES))})", p.loc)
-        elif p.type_name is not None and p.type_name not in PRIM_TYPES:
+        if p.type_name is not None and p.type_name not in PRIM_TYPES:
             self.diags.error("E101", f"unknown prim type '{p.type_name}' "
                                      f"(allowed: {', '.join(sorted(PRIM_TYPES))})", p.loc)
         ptype = p.type_name if p.type_name in PRIM_TYPES else None
@@ -167,7 +149,7 @@ class SemanticChecker:
             self.check_property(pr, ptype)
             if pr.is_rel and isinstance(pr.value, Literal):
                 targets = pr.value.value if pr.value.kind == "list" else [pr.value]
-                self.rels += [(f"<{path}>.{pr.name}", t) for t in targets if str(t.value).startswith("/")]
+                self.rels += [(f"<{path}>.{pr.name}", t) for t in targets]
         self.check_xform_order(p, path)
         if ptype == "Mesh":
             self.check_mesh(p, path)
@@ -207,7 +189,7 @@ class SemanticChecker:
         """스키마에서 허용 타입을 찾는다. 모르는 이름이면 None."""
         for prefix, types in NAMESPACES.items():
             if name.startswith(prefix):
-                return types or ALL_TYPES
+                return types
         if name in DC_ATTRS:
             return DC_ATTRS[name]
         if prim_type is None:                       # over처럼 타입을 모르는 경우: 너그럽게
@@ -218,9 +200,7 @@ class SemanticChecker:
         if pr.type_name not in ALL_TYPES:
             self.diags.error("E108", f"unknown attribute type '{pr.type_name}'", pr.loc)
             return
-        if prim_type == "Scope" and pr.name.startswith("xformOp"):
-            self.diags.error("E112", f"'{pr.name}': a Scope has no transform (use Xform)", pr.loc)
-        elif not pr.custom:
+        if not pr.custom:
             want = self.expected_types(pr.name, prim_type)
             if want is None:
                 known = set(DC_ATTRS) | set(PRIM_ATTRS.get(prim_type, ANY_PRIM_ATTRS))
@@ -235,25 +215,12 @@ class SemanticChecker:
 
     def check_value(self, pr):
         v = pr.value
-        if v is None:
-            return
-        if pr.is_rel:
-            targets = v.value if v.kind == "list" else [v]
-            for t in targets:
-                if not str(t.value).startswith("/"):
-                    self.diags.error("E111", f"relationship target <{t.value}> must be an absolute path", t.loc)
+        if v is None or pr.is_rel:
             return
         if isinstance(v, Literal):
             if not literal_matches(pr.type_name, v):
                 self.diags.error("E102", f"type mismatch: '{pr.name}' expects {pr.type_name}, "
-                                         f"got {describe_literal(v)}", v.loc)
-            elif pr.name in POSITIVE and v.kind == "int" and v.value < 1:
-                self.diags.error("E105", f"'{pr.name}' must be a positive integer, got {v.value}", v.loc)
-            elif pr.name in NON_NEGATIVE and v.kind in ("int", "float") and v.value < 0:
-                self.diags.error("E105", f"'{pr.name}' must not be negative, got {v.value}", v.loc)
-            elif pr.name in ALLOWED_VALUES and v.kind == "string" and v.value not in ALLOWED_VALUES[pr.name]:
-                self.diags.error("E113", f"invalid value \"{v.value}\" for '{pr.name}' "
-                                         f"(allowed: {', '.join(sorted(ALLOWED_VALUES[pr.name]))})", v.loc)
+                                         f"got {v.kind}", v.loc)
         elif isinstance(v, Call):
             self.check_call(v)
             kind = BUILTINS.get(v.func, (0, None))[1]

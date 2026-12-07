@@ -25,13 +25,6 @@ class Token:
     loc: Loc
     text: str = ""  # 소스에 적힌 원래 글자 그대로: "A1", 1.50, @./a.usda@
 
-    def __repr__(self):
-        if self.kind == "PUNCT":
-            return f"'{self.value}'"
-        if self.kind == "EOF":
-            return "EOF"
-        return f"{self.kind}({self.value})"
-
 
 class Lexer:
     def __init__(self, text: str, filename: str, diags: Diagnostics):
@@ -84,11 +77,11 @@ class Lexer:
             if tok:
                 tokens.append(tok)
         elif ch == "@":
-            tok = self.read_delimited("@", "@", "ASSET", "L004", "asset path")
+            tok = self.read_delimited("@", "ASSET", "L004", "asset path")
             if tok:
                 tokens.append(tok)
         elif ch == "<":
-            tok = self.read_delimited("<", ">", "PATH", "L003", "prim path")
+            tok = self.read_delimited(">", "PATH", "L003", "prim path")
             if tok:
                 tokens.append(tok)
         elif ch.isdigit() or (ch in "-+." and self.peek(1).isdigit()):
@@ -123,7 +116,7 @@ class Lexer:
             else:
                 chars.append(ch)
 
-    def read_delimited(self, open_ch, close_ch, kind, code, what):
+    def read_delimited(self, close_ch, kind, code, what):
         loc = self.loc()
         self.advance()  # 여는 문자
         chars = []

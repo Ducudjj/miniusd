@@ -1,4 +1,8 @@
 --- stderr ---
-ir_error.usda:7:5: error[E302]: check 'power' failed at </A1>: fits(used, powerLimit) with used = 3300, powerLimit = 3000
-ir_error.usda:18:9: error[E301]: slot overlap in A1: com5 (U1-2) and com6 (U2-3)
+ir_error.usda:9:5: error[E302]: check 'power' failed at </A1>: fits(used, powerLimit) with used = 3300, powerLimit = 3000
+ir_error.usda:22:9: error[E301]: slot overlap in A1: com5 (U1-2) and com6 (U2-3)
+ir_error.usda:31:9: error[E303]: com7 (U42-43) exceeds rack height 42U of /A1
+ir_error.usda:45:9: error[E305]: com5 overloaded: cpu 80/32
+ir_error.usda:52:9: error[E306]: job 'web' targets </A1>, which is not a machine
+ir_error.usda:59:9: error[E307]: job 'batch' is assigned to com7, which is down
 --- exit 2 ---

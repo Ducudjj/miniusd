@@ -1,4 +1,0 @@
-def Scope "m"
-{
-    custom double load = usage(@./no_such_snapshot.usda@, </Metrics/s1>, "cpuUsage")
-}

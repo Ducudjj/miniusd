@@ -1,4 +1,0 @@
-def Xform "a"
-{
-    int slot = 0
-}

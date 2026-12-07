@@ -49,7 +49,7 @@ Exit code: **0** valid program · **2** invalid program (one line per error, `fi
 | lex | `lex_easy.usda` | `lex_medium.usda` (every token kind) | `lex_error.usda` (`$`, open string) |
 | parse | `parse_easy.usda` | `parse_medium.usda` (5 levels of nesting, call inside call) | `parse_error.usda` (recovers and goes on) |
 | sema | `sema_easy.usda` | `sema_medium.usda` (rel, xformOpOrder, Mesh) | `sema_error.usda` (5 different errors) |
-| ir | `ir_easy.usda` | `ir_medium.usda` (both passes do work) | `ir_error.usda` (power and slot violations) |
+| ir | `ir_easy.usda` | `ir_medium.usda` (both passes do work) | `ir_error.usda` (every datacenter rule: power, slots, rack height, jobs) |
 
 A full example is `examples/datacenter/dc.usda` (2 racks, 4 servers, cable tray, jobs, and a monitor that reads
 `snapshot.usda`). `whatif.usda` is the same with one server changed to a GPU model, which breaks two rules.
