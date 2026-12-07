@@ -112,5 +112,4 @@ ruff check plenum tests      # lint (config in ruff.toml)
   prim with `references` that is not declared in this file is marked `external` instead of being an error.
 - The compiler does not compute function values or check datacenter rules such as overlapping slots. `check:`
   rules are type-checked only.
-- `custom` before `rel` is ignored, so a relationship must use a schema name (`target`).
 - An empty file is valid for `--phase lex` (it has no tokens, only `EOF`). From `--phase parse` on, it is `SYN003`.

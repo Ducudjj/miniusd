@@ -20,7 +20,7 @@
 
 **Plenum**: OpenUSD 텍스트 형식(`.usda`)을 바탕으로 한 **데이터센터 전용** 구성 언어(HCL에서 영감).
 EC3204 컴파일러 수업 프로젝트. 요구사항은 저장소 루트의 `Compiler Project — Demo Checklist.pdf`
-(데모 Zoom 10분, **마지막 push 12월 6일**, 두 사람 모두 발표).
+(데모 Zoom 10분, **마지막 push 12월 9일 오후 2시** (12월 6일에서 연기됨, 2026-12-07 사용자 알림), 두 사람 모두 발표).
 
 **목표는 IR 생성까지.** 파일 하나를 받아 `lexer → parser → semantic → IR` 4단계.
 composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 검증(슬롯 겹침 등), 최적화, 백엔드는 범위 밖.
@@ -54,7 +54,7 @@ composition(여러 파일 합치기), 함수 값 계산, 데이터센터 규칙 
 
 ```bash
 ./run.sh --phase lex|parse|sema|ir FILE     # PDF가 정한 명령. 0 = 정상, 2 = 잘못된 프로그램, 1 = 컴파일러 버그
-py -m pytest -q                             # 134개
+py -m pytest -q                             # 135개
 py -m ruff check plenum tests
 py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 만들기 (출력을 일부러 바꿨을 때만)
 ```
@@ -103,9 +103,10 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 
 ## 알려진 이슈 / 미결 사항
 
-- `rel` 앞의 `custom`이 무시된다 → 스키마에 없는 관계 이름은 SEM106. 고칠지 사용자에게 물어봤고 아직 답이 없다.
-- 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. README에 적어 둠.
-- 빈 파일을 `--phase lex`에서도 오류(종료 코드 2)로 할지 제안했고 아직 답이 없다.
+- 2026-12-08: `custom rel`을 허용하도록 고쳤다(전에는 `ast_builder.py`가 `rel` 앞의 `custom`을 무시해서 SEM106).
+  테스트 `test_custom_relationship_is_allowed` 추가(135개), README 한계 항목 삭제, grammar.md·교본에 예제 추가.
+- 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. **그대로 두기로 결정**(2026-12-08 사용자).
+  SYN003은 문법(`start: layer_meta? prim*`)이 아니라 `compiler.py`가 파싱 뒤 prim 0개를 검사해서 낸다.
 - `ir-only` → `main` PR은 제안만 했고 요청받지 않았다.
 - 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다(`64db94e`).
   브랜치 비교 표를 넣은 수정도 같은 날 커밋·푸시했다.
@@ -118,5 +119,5 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - 원본 `manual.md` + `build.py` + `style.css`. `cd ../manual && py build.py`로 다시 만든다.
   ```` ```plenum PHASE EXPECT out ```` 예제와 `@include`(저장소 예제 파일)를 실제 컴파일러로 실행해서
   기대(ok 또는 오류 코드 목록)와 다르면 PDF를 만들지 않는다. 출력 상자는 컴파일러 출력 그대로. 오류 코드 표와 문법 요약은
-  `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 56개 모두 통과.
+  `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 57개 모두 통과.
 - **언어나 출력 형식을 바꾸면 `py build.py`를 다시 돌려서 교본도 맞춘다.** PDF 렌더링은 Chrome 헤드리스, 페이지 확인은 PyMuPDF.

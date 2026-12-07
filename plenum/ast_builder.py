@@ -127,8 +127,7 @@ class ASTBuilder(Transformer):
 
     def property(self, meta, ch):
         *custom, prop = ch
-        if not prop.is_rel:
-            prop.custom = bool(custom)
+        prop.custom = bool(custom)
         return prop
 
     def specifier(self, meta, ch):

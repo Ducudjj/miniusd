@@ -68,7 +68,7 @@ Removed from USD on purpose: `uniform`, list operations (`prepend`, `append`, `a
 | `Group` | (none; for grouping and `custom` attributes) | `Datacenter`, `Room`, `Group` |
 
 - Any prim may have rules named `check:<name>` of type `bool`.
-- Other names must be marked `custom` (`custom double loadLimit = 90`).
+- Other names must be marked `custom` (`custom double loadLimit = 90`, `custom rel backupOf = </S2>`).
 - A prim at the top of a file can be any type (class files such as `classes/server.usda`).
 - An `over` prim has no type, so it may use any attribute from any schema, and its children are not checked
   for placement.

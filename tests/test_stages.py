@@ -187,6 +187,12 @@ def test_custom_attribute_and_over_are_allowed():
     assert not sem('def Group "g" { custom double myValue = 1 }  over "DC" { int totalU = 3 }')[2].items
 
 
+def test_custom_relationship_is_allowed():
+    assert not sem('def Server "S1" { custom rel backupOf = </S2> }  def Server "S2" {}')[2].items
+    _, _, d = sem('def Server "S1" { rel backupOf = </S2> }  def Server "S2" {}')
+    assert [i.code for i in d.items] == ["SEM106"]
+
+
 # ---------------- 4. IR (annotated AST) ----------------
 def ir_of(src):
     layer, _, d = sem(src)
