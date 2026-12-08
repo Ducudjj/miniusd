@@ -1,67 +1,118 @@
 # AI usage
 
-> **Draft.** Parts marked ✏️ must be filled in by each member, in your own words, before the demo.
->
-> How this file is put together: each member first writes their own notes under
-> [Per-member notes](#per-member-notes) (with Claude's help, then checked by the member). Sections 1–5 are the
-> combined summary for the whole team, rewritten from both members' notes once they are done.
+Team: 채성빈 (GitHub `alreadyburnnt`) and 윤대현 (GitHub `Ducudjj`).
+Sections 1–5 are the summary for the whole team. Each member's own account is in
+[Per-member notes](#per-member-notes), and every step is in the [Log](#log).
 
 ## 1. Tools and phases
 
-| Tool | Used for |
-|---|---|
-| Claude (claude.ai, then Claude Code in VS Code) | Choosing the topic and the proposal; the first version of every phase (lexer, parser with error recovery, semantic analysis, IR); rewriting the lexer and parser by hand (no Lark); test programs in `tests/`; `docs/errors.md` |
-| ✏️ (other tools, if any) | ✏️ |
+We used only Claude, in two ways:
 
-What we decided ourselves: the domain (datacenter configuration on top of USD), writing the lexer and parser by
-hand instead of using Lark (so nothing has to be installed and we can explain every line), stopping at the IR, making the annotated AST our IR, dropping the general USD features (geometry,
-transforms, arrays) so that the language is only about datacenters, and putting the phase name in every error
-code (`LEX`, `SYN`, `SEM`). ✏️ add anything else you decided.
+| Tool | Who | Used for |
+|---|---|---|
+| Claude on claude.ai (one long chat that could run code, read files and push to GitHub) | 윤대현, from the topic choice in November to 12-08 | Topic and proposal; the first compiler (all phases) and the GitHub repository; learning the code phase by phase; the `simple` branch; dead-code checks; rewriting the lexer and parser by hand |
+| Claude Code in VS Code, on a local clone of `ir-only` | 채성빈, from 12-02 | Matching the repo to the demo checklist (`run.sh`, exit codes, `docs/errors.md`, test cases); `CLAUDE.md` as shared context; comparing the three branches; the `custom rel` fix; datacenter rules `SEM501`–`SEM503`; robustness checks before the demo; keeping the docs and the textbook up to date |
+
+Claude commits without a member's name are listed as "Claude" in the [Log](#log).
+
+By phase:
+
+| Phase | File | How it was made |
+|---|---|---|
+| 1. lexer | `plenum/lexer.py` | First version by Claude (on Lark, 11-26); rewritten by hand on 12-08 at 윤대현's request |
+| 2. parser | `plenum/parser.py`, `plenum/ast_builder.py` | Same as the lexer. `ast_builder.py` fixed for `custom rel` on 12-08 |
+| 3. semantic | `plenum/semantic.py`, `plenum/rules.py` | `semantic.py` by Claude, reshaped on 12-02 (datacenter-only schema, `SEM` codes). `rules.py` added on 12-08 at 채성빈's request |
+| 4. IR | `plenum/ir.py` | By Claude, after we chose the annotated AST as our IR (12-02) |
+| tests and docs | `tests/`, `docs/` | Test programs and docs by Claude; what to test and the checking of results by us (section 4) |
+
+**What we decided ourselves**
+
+- **Topic**: a datacenter configuration language on top of USD (채성빈's idea), with HCL only as a style reference.
+- **Scope**:
+  - Composition (combining files) is out, because the professor said it was too much for us.
+  - We stop at the IR.
+  - Functions are not evaluated: the professor told us constant folding is not covered in this course.
+  - Bonus features were removed.
+- **Language**:
+  - Datacenter-only: six prim types, no general USD geometry, transforms or arrays.
+  - Every error code starts with its phase (`FIL`, `LEX`, `SYN`, `SEM`).
+  - An empty file is valid for `--phase lex` and an error (`SYN003`) from `--phase parse` on.
+- **IR**: the annotated AST. Names are resolved to their declarations, and every value gets its type and full path.
+- **Datacenter rules**:
+  - Only static rules that need no computing.
+  - Only numbers written in the file count, and unknown values are skipped.
+  - There is no "target does not exist" check, because a target in another file is normal.
+- **Parser**: written by hand instead of with Lark. Nothing has to be installed on the grader's machine
+  (checklist 6-7), and we can explain every line. 윤대현 proposed it, and we agreed together.
 
 ## 2. One example where the AI helped
 
-**Error recovery in the parser.** A parser that stops at the first syntax error shows only one mistake per run.
-The AI suggested panic-mode recovery: when one statement is wrong, `fail()` throws a `ParseError`, the nearest
-list of items (the top of the file or a `{ }` body, `items()` in `plenum/parser.py`) catches it, drops the
-half-read statement, and `sync()` skips tokens until the next statement. A missing `}` at the end of the file is
-reported once per open block (`unclosed()`). Because of it, `tests/cases/parse_error.usda` reports all four of its
-errors in one run instead of stopping at the first one.
+**Checking that the hand-written parser behaves like the Lark one.** When we replaced Lark with a hand-written
+lexer and parser on 12-08, Claude ran both versions on more than 3,000 programs and compared their exit codes,
+output and errors. The programs were our tests, our examples, and randomly broken copies of them. Everything matched
+except some error wording. The check also found that the Lark version took more than 20 seconds on a 5,000-deep file
+with no closing braces; the new parser reports `SYN004` at once.
+
+Afterwards, Claude also fed 69 strange files to every phase: empty, binary, NUL bytes, bad UTF-8, unclosed strings
+and blocks, and random tokens. It checked that the exit code is always 0 or 2 and never 1, and that every error is
+one line in the `file:line:col: error[CODE]: message` format.
 
 ## 3. One example where the AI was wrong
 
-**A test that only passed on the AI's machine.** In an earlier version, which had a `build` command that wrote the
-IR to a file (that command is gone now), the test `test_cli_build_writes_ir` read the compiler's output file with
-`read_text()` and no encoding. The compiler writes UTF-8, but on our Windows machines (Korean locale) Python reads
-files as cp949 by default, and our project path contains `문서`. The test failed with `UnicodeDecodeError`. We
-found it on the first `pytest` run on our own computer and fixed it by passing `encoding="utf-8"`. Since then every
-file the compiler and the tests open names its encoding.
+**It deleted code that was in use.** While removing dead code on the `simple` branch, Claude removed the branch in
+`ir.py` that drops an `xformOp` not listed in `xformOpOrder`. One coverage run seemed to say that branch never ran.
+The saved-output test for `ir_medium` failed right away, because that demo program uses exactly this optimization.
+The line that really never ran was the one next to it. Claude put `ir.py` back.
+**What we learned**: dead code is decided by the tests, not by one coverage report read in a hurry.
 
-**Cascading errors.** For two prims with the same name, the first version reported `SEM103` (duplicate prim) and then
-`SEM104` (duplicate property) for every attribute inside the second prim, because both prims have the same path.
-We saw it when running `tests/errors/SEM103.usda`. Now `check_prim()` in `plenum/semantic.py` reports `SEM103` and
-skips the body of the duplicate.
+Other cases (details in the member notes):
 
-✏️ Add one case that **you** found yourself while reading or running the code.
+- **A bug in AI-written code.** `ast_builder.py` dropped `custom` before `rel`, so `custom rel ...` was refused
+  with `SEM106`. Claude found and fixed it (`8b5bd2c`), and a test keeps it fixed.
+- **Arguing from the slides.** Claude said we should add constant folding because the slides ask for optimization
+  passes. The professor had told us it is not covered in this course. We followed the professor and kept function
+  evaluation out.
+- **A wrong check.** When both of us asked for exit-code checks, Claude's shell loop printed `0` for broken files,
+  because it read `$?` after another command had run. The error messages on the screen did not match the exit codes.
+  Run again correctly, those files exit with `2`. An AI's check also needs checking.
+- **Stale documents.** After the code changed (new rules, Lark removed), the README, this file and the textbook
+  still said "134 tests" and "Lark is required". The checklist review found it, and we fixed them on 12-08.
 
 ## 4. How we tested
 
 - `tests/test_stages.py`: unit tests for each phase. Tokens with kind, text, line and column; the AST; every
   semantic check; name resolution (including names declared later and names inside variants); the IR annotations.
-- `tests/test_cli.py`: runs the compiler exactly like `run.sh`. It compares the 12 demo programs in `tests/cases/`
-  (easy / medium / error for each phase) with saved outputs in `tests/cases/expected/`. It checks exit codes
-  (0 / 2, never 1), the one-line error format, empty / binary / deeply nested / random input, that every example in
-  `examples/datacenter/` compiles, and that every code in `docs/errors.md` can happen and no other code exists.
-- Generated vs. by hand: the AI generated the test programs. ✏️ Say what you checked or wrote yourselves (for
-  example: we ran every case and read the output line by line; we added ...).
+- `tests/test_cli.py`: runs the compiler exactly like `run.sh`.
+  - It compares the 12 demo programs in `tests/cases/` (easy / medium / error for each phase) with saved outputs in
+    `tests/cases/expected/`.
+  - It checks exit codes (0 / 2, never 1), the one-line error format, and empty / binary / deeply nested / random
+    input.
+  - It checks that every example in `examples/datacenter/` compiles, and that every code in `docs/errors.md` can
+    happen and no other code exists.
+- **Generated by Claude**:
+  - the test programs and the unit tests;
+  - `pytest` and `ruff` runs after every change;
+  - strange and randomly broken input to look for crashes;
+  - the comparison of the hand-written parser with the Lark one;
+  - a line tracker that lists every line no test runs.
+- **Done or decided by us**:
+  - We chose which inputs to try. For example, USD features we do not support must still give an error, not pass
+    silently.
+  - We ran the programs in the Git Bash console with `./run.sh` and `echo $?`, to see that they compile normally
+    and to see what each phase prints.
+  - We read the outputs and exit codes to check that they make sense.
 
 Run everything with `python -m pytest -q` (167 tests; on our Windows machines `py -m pytest -q`).
 
 ## 5. Two files we can explain line by line
 
-| Member | File |
+| File | What to look at |
 |---|---|
-| ✏️ | `plenum/semantic.py` (the file that checks whether a name was declared: `resolve()`) |
-| ✏️ | `plenum/parser.py` |
+| `plenum/lexer.py` | Looks at the first character to decide the kind of token, then reads to its end. `LEX` errors never stop it |
+| `plenum/parser.py` | One function per grammar rule. Panic-mode recovery in `items()` / `sync()`; a missing `}` is handled in `unclosed()` |
+
+윤대현 chose these two, having asked for the hand-written lexer and parser. 채성빈 did not pick a single
+file, and prepared to explain whichever file in `plenum/` the professor picks.
 
 ## Per-member notes
 
@@ -92,7 +143,7 @@ by hand (`9f17201`), I asked for the same check again, and the new parser passed
    `rel`, so a user-defined relationship such as `custom rel backup = </A2>` was reported as `SEM106` (unknown
    attribute name), even though `custom int ...` worked. Fixed in `8b5bd2c`; the test
    `test_custom_relationship_is_allowed` keeps it fixed. I did not find this one myself: Claude pointed it out
-to me, so the AI found a mistake in code that an AI had written.
+   to me, so the AI found a mistake in code that an AI had written.
 2. **Its own check was wrong.** When Claude checked the exit codes of the 12 demo programs, its first shell loop
    printed `exit=0` for the error programs too. The programs were printing errors, so the result could not be right.
    The cause was the loop, not the compiler: `$?` was read after another command had already run. Run again
@@ -105,9 +156,10 @@ to me, so the AI found a mistake in code that an AI had written.
 `tests/cases/` with `./run.sh` in Git Bash and checked `echo $?`. What I checked myself in the console: that the
 programs compile normally, and what the output of each phase looks like.
 
-**Files I can explain line by line.** ✏️ (for example `plenum/rules.py`, `plenum/semantic.py`)
+**Files I can explain line by line.** Not one file in particular: the professor may pick any file, so I prepared to
+explain every file in `plenum/`.
 
-### Member 2: Daehyun Yoon (GitHub `Ducudjj`)
+### Member 2: 윤대현 (GitHub `Ducudjj`)
 
 **Tools.** Claude (claude.ai, one long chat that could run code, read files and push to GitHub), from the topic
 choice in November to 12-08. Commits that Claude made from that chat are listed under "Plenum Team" or "Claude"
@@ -162,11 +214,20 @@ the hand-written lexer and parser.
 
 ## Log
 
-| Date | Tool | What | Why |
-|---|---|---|---|
-| 2026-11-11 | Claude | Compared MiniC and MiniUSD, looked for topics | First time with USD; to see the size of the project |
-| 2026-11-12 | Claude | Made the datacenter topic concrete, wrote the proposal (Plenum) | Fit our ideas to the assignment |
-| 2026-11-25 | Claude | First full compiler, examples, tests | To get the whole structure early and study it phase by phase |
-| 2026-11-30 | Claude | Reduced the compiler to four phases (up to IR); rebuilt the lexer and parser on Lark | Our goal is the IR; Lark keeps the grammar in one file |
-| 2026-12-02 | Claude Code | Matched the demo checklist (`run.sh`, exit codes, `errors.md`, test cases); annotated AST as the IR; datacenter-only schema; phase prefixes in error codes | Demo requirements |
-| 2026-12-08 | Claude | Rewrote the lexer and recursive-descent parser by hand and removed Lark; checked that every output and exit code matches the Lark version on 3,000+ programs | Nothing to install for the demo or for the grader's machine; easier to explain line by line |
+"Claude" in the Who column means a Claude commit or step without a member's name.
+
+| Date | Who | Tool | What | Commit |
+|---|---|---|---|---|
+| before 11-26 | 윤대현 | Claude | Compared topic ideas and MiniC / MiniUSD; made the datacenter topic concrete; wrote the proposal (Plenum) | |
+| 11-26 | 윤대현 | Claude | First full compiler, examples and tests; created the GitHub repository | `5fbfe98` |
+| 11-26 | 윤대현 | Claude | Took composition out of `main` and kept it on `feature/composition` (the professor said it was too much) | `660a0f6` |
+| 11-26 | Claude | Claude | `ir-only`: reduced Plenum to a front end that stops at the IR; rebuilt the lexer and parser on Lark | `a42303e`, `ae3b601` |
+| 11-26 – 11-29 | 윤대현 | Claude | Learned the code phase by phase with small exercises; got Python running on Windows | |
+| 11-30 | 윤대현 | Claude | `main`: matched the demo checklist and the grading sheet; `simple` branch with no extras | `8e7e65b`, `9d6d973` |
+| 12-02 | 채성빈 | Claude Code | `ir-only`: matched the demo checklist (`run.sh`, exit codes, `errors.md`, test cases); annotated AST as the IR; datacenter-only schema; phase prefixes in error codes | `466bc5b` |
+| 12-03 | 채성빈 | Claude Code | `CLAUDE.md` with the environment and open items; compared `main`, `simple` and `ir-only` | `64db94e`, `de87a9c` |
+| 12-07 | 윤대현 | Claude | `simple`: removed dead code; one demo program shows every datacenter rule | `e0fd6ce`, `b8490fb` |
+| 12-08 | 채성빈 | Claude Code | Allowed `custom rel`; added static datacenter rules `SEM501`–`SEM503` | `8b5bd2c`, `56f039f` |
+| 12-08 | 윤대현 | Claude | Rewrote the lexer and recursive-descent parser by hand and removed Lark; compared them with the Lark version on 3,000+ programs | `9f17201` |
+| 12-08 | 채성빈 | Claude Code | Checked the repo against the demo checklist; robustness check on the new parser; updated stale docs; rebuilt the textbook | `50fb4ab` |
+| 12-08 | both | Claude, Claude Code | Wrote the per-member notes and this summary | `d6da4cc` |

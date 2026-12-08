@@ -80,7 +80,7 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 
 테스트: `tests/test_stages.py`(단위), `tests/test_cli.py`(run.sh 규칙, 기대 출력, 이상한 입력, errors.md 대조).
 `tests/cases/`: 단계마다 easy/medium/error 3개 + `expected/`. `tests/errors/<CODE>.usda`: 코드마다 그 오류를 내는 프로그램.
-문서: `docs/errors.md`, `docs/grammar.md`, `docs/AI_USAGE.md`(✏️ 칸은 팀원이 직접 채울 것). 예제: `examples/datacenter/`.
+문서: `docs/errors.md`, `docs/grammar.md`, `docs/AI_USAGE.md`(2026-12-08 완성: 팀 요약 1–5, 사람별 기록, Log. 이름은 한글로). 예제: `examples/datacenter/`.
 
 ## 설계 결정 (2026-12-02)
 
@@ -126,7 +126,7 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다(`64db94e`).
   브랜치 비교 표를 넣은 수정도 같은 날 커밋·푸시했다.
   커밋·푸시는 사용자가 요청할 때만. 데모 체크리스트 PDF는 수업 자료라 커밋하지 않는다(사용자 결정).
-- 남은 일(팀원 몫): `docs/AI_USAGE.md`의 ✏️ 칸 채우기, 데모 리허설.
+- 남은 일: 데모 리허설. (`docs/AI_USAGE.md`는 2026-12-08에 두 사람 기록을 합쳐 완성했다.)
 
 ## 언어 교본 (저장소 밖: `../manual/`)
 
