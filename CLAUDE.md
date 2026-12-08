@@ -34,7 +34,7 @@ composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는
 
 | | `main` | `simple` | `ir-only` |
 |---|---|---|---|
-| 규모 | 약 2,600줄, 9단계, 테스트 148 | 약 1,500줄, 테스트 141 (`9d6d973`) | 약 1,400줄, 4단계, 테스트 134 |
+| 규모 | 약 2,600줄, 9단계, 테스트 148 | 약 1,500줄, 테스트 141 (`9d6d973`) | 약 1,400줄, 4단계, 테스트 134 (12-03 기준, 12-08 지금 167) |
 | lexer, parser | 손으로 짬 (글자 단위, 재귀 하강), 의존성 없음 | main과 같음 | 손으로 짬 (2026-12-08, 전에는 Lark) + `ast_builder.py` |
 | prim 타입 | 범용 USD: Xform/Scope/Mesh/Cube/Sphere | main과 같음 | 데이터센터 6개, `SCHEMA`·`PARENTS` |
 | 값 타입 | int float double string token bool asset, 벡터, 배열, 튜플, uniform, listop | main과 같음 | int double string bool rel |
@@ -119,7 +119,7 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 ## 알려진 이슈 / 미결 사항
 
 - 2026-12-08: `custom rel`을 허용하도록 고쳤다(전에는 `ast_builder.py`가 `rel` 앞의 `custom`을 무시해서 SEM106).
-  테스트 `test_custom_relationship_is_allowed` 추가(135개), README 한계 항목 삭제, grammar.md·교본에 예제 추가.
+  테스트 `test_custom_relationship_is_allowed` 추가(그때 135개, 이후 SEM501–503, 손 파서 테스트까지 더해 지금 167개), README 한계 항목 삭제, grammar.md·교본에 예제 추가.
 - 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. **그대로 두기로 결정**(2026-12-08 사용자).
   SYN003은 문법(`start: layer_meta? prim*`)이 아니라 `compiler.py`가 파싱 뒤 prim 0개를 검사해서 낸다.
 - `ir-only` → `main` PR은 제안만 했고 요청받지 않았다.
@@ -130,11 +130,12 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 
 ## 언어 교본 (저장소 밖: `../manual/`)
 
-- `Plenum_언어_교본.pdf`: A4, 47쪽, 한국어, 입문자용. 2026-12-02에 새 언어(데이터센터 전용, SEM 접두어, annotated AST IR) 기준으로 새로 만들었다.
+- `Plenum_언어_교본.pdf`: A4, 50쪽, 한국어, 입문자용. 2026-12-02에 새 언어(데이터센터 전용, SEM 접두어, annotated AST IR) 기준으로 새로 만들었고, 2026-12-08에 `custom rel`과 데이터센터 규칙(SEM501–503)을 반영했다.
 - 원본 `manual.md` + `build.py` + `style.css`. `cd ../manual && py build.py`로 다시 만든다.
   ```` ```plenum PHASE EXPECT out ```` 예제와 `@include`(저장소 예제 파일)를 실제 컴파일러로 실행해서
   기대(ok 또는 오류 코드 목록)와 다르면 PDF를 만들지 않는다. 출력 상자는 컴파일러 출력 그대로. 오류 코드 표와 문법 요약은
   `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 60개 모두 통과.
-- **2026-12-08 Lark 제거 후 교본은 다시 만들지 않았다**(원본이 이 환경에 없음). 설치 안내(`pip install`, Lark)와
-  "원본은 plenum/grammar.lark" 문장이 옛 내용이다. `py build.py`로 다시 만들 것.
+- 원본은 사용자 로컬 PC의 `../manual/`에만 있다(Lark 제거 커밋을 만든 환경에는 없었다).
+  2026-12-08 Lark 제거 뒤 설치 안내와 부록 A의 "원본은 grammar.lark" 문장을 고치고 다시 만들었다(예제 60개 통과).
+  새 PDF를 저장소 루트 `Plenum_언어_교본.pdf`에도 복사했다.
 - **언어나 출력 형식을 바꾸면 `py build.py`를 다시 돌려서 교본도 맞춘다.** PDF 렌더링은 Chrome 헤드리스, 페이지 확인은 PyMuPDF.

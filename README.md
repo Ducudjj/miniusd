@@ -97,7 +97,7 @@ semantic analysis has filled in what it found (`plenum/ir.py`):
 ## Tests
 
 ```bash
-python -m pytest -q          # 134 tests
+python -m pytest -q          # 167 tests
 ruff check plenum tests      # lint (config in ruff.toml)
 ```
 
