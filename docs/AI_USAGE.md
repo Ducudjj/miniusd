@@ -4,6 +4,26 @@ Team: 채성빈 (GitHub `alreadyburnnt`) and 윤대현 (GitHub `Ducudjj`).
 Sections 1–5 are the summary for the whole team. Each member's own account is in
 [Per-member notes](#per-member-notes), and every step is in the [Log](#log).
 
+## At a glance
+
+```mermaid
+flowchart LR
+    A["We decide<br/>topic · scope · IR · rules"] --> B["Claude writes<br/>code · tests · docs"]
+    B --> C["Claude checks<br/>pytest · strange input"]
+    C --> D["We run and read<br/>./run.sh · echo $?"]
+    D -->|"wrong or unclear"| A
+```
+
+| | Claude | Us |
+|---|---|---|
+| **Tools** | claude.ai chat (윤대현) · Claude Code in VS Code (채성빈) | |
+| **Decisions** | Suggests options | Choose: topic, scope, IR, datacenter rules, hand-written parser |
+| **Code** | Writes every phase | Ask until we can explain each step |
+| **Tests** | Generates test programs; runs 167 tests and 3,000+ comparisons | Choose inputs; run them in the console; read the output |
+| **Mistakes** | Made 5 that we know of ([section 3](#3-one-example-where-the-ai-was-wrong)) | Caught through tests, reviews, the professor's words, and re-checking Claude's checks |
+
+**In one line:** Claude writes and checks, and we decide and verify.
+
 ## 1. Tools and phases
 
 We used only Claude, in two ways:
@@ -152,9 +172,6 @@ by hand (`9f17201`), I asked for the same check again, and the new parser passed
 **How I tested.** `py -m pytest -q` (167 tests) and `ruff` after every change. I ran the demo programs in
 `tests/cases/` with `./run.sh` in Git Bash and checked `echo $?`. What I checked myself in the console: that the
 programs compile normally, and what the output of each phase looks like.
-
-**Files I can explain line by line.** Not one file in particular: the professor may pick any file, so I prepared to
-explain every file in `plenum/`.
 
 ### Member 2: 윤대현 (GitHub `Ducudjj`)
 
