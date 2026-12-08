@@ -111,9 +111,6 @@ Run everything with `python -m pytest -q` (167 tests; on our Windows machines `p
 | `plenum/lexer.py` | Looks at the first character to decide the kind of token, then reads to its end. `LEX` errors never stop it |
 | `plenum/parser.py` | One function per grammar rule. Panic-mode recovery in `items()` / `sync()`; a missing `}` is handled in `unclosed()` |
 
-윤대현 chose these two, having asked for the hand-written lexer and parser. 채성빈 did not pick a single
-file, and prepared to explain whichever file in `plenum/` the professor picks.
-
 ## Per-member notes
 
 ### Member 1: 채성빈 (GitHub `alreadyburnnt`)
