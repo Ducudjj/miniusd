@@ -38,9 +38,6 @@ class Diagnostics:
     def error(self, code, message, loc):
         self.items.append(Diagnostic(code, message, loc))
 
-    def codes(self):
-        return [d.code for d in self.items]
-
     def has_errors(self):
         return bool(self.items)
 

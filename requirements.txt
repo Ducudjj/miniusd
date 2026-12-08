@@ -1,2 +1,1 @@
-lark>=1.1
-pytest
+pytest   # only for the tests; the compiler needs nothing outside the standard library

@@ -23,17 +23,14 @@ def Rack "A1"
 
 ## Run
 
-Python 3.10+ and [Lark](https://github.com/lark-parser/lark). Install once, **before** the demo:
-
-```bash
-pip install -r requirements.txt     # lark, pytest
-```
+Python 3.10+ only. The compiler uses nothing outside Python's standard library, so there is nothing to install.
+The tests need pytest (`pip install -r requirements.txt`).
 
 Every phase uses the same command:
 
 ```bash
 ./run.sh --phase lex   FILE     # tokens: line:col, kind, text
-./run.sh --phase parse FILE     # parse tree (Lark)
+./run.sh --phase parse FILE     # parse tree
 ./run.sh --phase sema  FILE     # symbol table (after every semantic check passes)
 ./run.sh --phase ir    FILE     # IR: annotated AST
 ```
@@ -85,10 +82,9 @@ semantic analysis has filled in what it found (`plenum/ir.py`):
 
 | # | File | Phase |
 |---|---|---|
-| | `plenum/grammar.lark`, `plenum/grammar.py` | the grammar (tokens and rules), built into one Lark LALR(1) parser |
-| 1 | `plenum/lexer.py` | characters → tokens; `LEX` errors; never stops early |
-| 2 | `plenum/parser.py`, `plenum/ast_builder.py`, `plenum/ast_nodes.py` | tokens → parse tree (with panic-mode and phrase-level recovery) → AST |
-| 3 | `plenum/semantic.py` | symbol table over paths; datacenter schema; names; types; built-in functions |
+| 1 | `plenum/lexer.py` | characters → tokens, read one character at a time; `LEX` errors; never stops early |
+| 2 | `plenum/parser.py`, `plenum/ast_builder.py`, `plenum/ast_nodes.py` | tokens → parse tree (recursive descent, with panic-mode and phrase-level recovery) → AST |
+| 3 | `plenum/semantic.py`, `plenum/rules.py` | symbol table over paths; datacenter schema; names; types; built-in functions; datacenter rules |
 | 4 | `plenum/ir.py` | prints the annotated AST |
 | | `plenum/compiler.py`, `plenum/__main__.py`, `run.sh` | runs the phases in order and stops after a phase with errors |
 

@@ -6,21 +6,22 @@
 
 | Tool | Used for |
 |---|---|
-| Claude (claude.ai, then Claude Code in VS Code) | Choosing the topic and the proposal; the Lark grammar (`grammar.lark`); the first version of every phase (lexer, parser with error recovery, semantic analysis, IR); test programs in `tests/`; `docs/errors.md` |
+| Claude (claude.ai, then Claude Code in VS Code) | Choosing the topic and the proposal; the first version of every phase (lexer, parser with error recovery, semantic analysis, IR); rewriting the lexer and parser by hand (no Lark); test programs in `tests/`; `docs/errors.md` |
 | ✏️ (other tools, if any) | ✏️ |
 
-What we decided ourselves: the domain (datacenter configuration on top of USD), using Lark for the lexer and
-parser, stopping at the IR, making the annotated AST our IR, dropping the general USD features (geometry,
+What we decided ourselves: the domain (datacenter configuration on top of USD), writing the lexer and parser by
+hand instead of using Lark (so nothing has to be installed and we can explain every line), stopping at the IR, making the annotated AST our IR, dropping the general USD features (geometry,
 transforms, arrays) so that the language is only about datacenters, and putting the phase name in every error
 code (`LEX`, `SYN`, `SEM`). ✏️ add anything else you decided.
 
 ## 2. One example where the AI helped
 
-**Error recovery in the parser.** Lark stops at the first syntax error. The AI suggested feeding tokens one by
-one to Lark's *interactive parser*, so that on an error we can rewind the parser stack to a statement boundary
-(a state that can accept `def`) and skip tokens until the next statement. This is `unwind()` and `sync()` in
-`plenum/parser.py`. Because of it, `tests/cases/parse_error.usda` reports all four of its errors in one run instead of
-stopping at the first one.
+**Error recovery in the parser.** A parser that stops at the first syntax error shows only one mistake per run.
+The AI suggested panic-mode recovery: when one statement is wrong, `fail()` throws a `ParseError`, the nearest
+list of items (the top of the file or a `{ }` body, `items()` in `plenum/parser.py`) catches it, drops the
+half-read statement, and `sync()` skips tokens until the next statement. A missing `}` at the end of the file is
+reported once per open block (`unclosed()`). Because of it, `tests/cases/parse_error.usda` reports all four of its
+errors in one run instead of stopping at the first one.
 
 ## 3. One example where the AI was wrong
 
@@ -66,3 +67,4 @@ Run everything with `python -m pytest -q` (134 tests).
 | 2026-11-25 | Claude | First full compiler, examples, tests | To get the whole structure early and study it phase by phase |
 | 2026-11-30 | Claude | Reduced the compiler to four phases (up to IR); rebuilt the lexer and parser on Lark | Our goal is the IR; Lark keeps the grammar in one file |
 | 2026-12-02 | Claude Code | Matched the demo checklist (`run.sh`, exit codes, `errors.md`, test cases); annotated AST as the IR; datacenter-only schema; phase prefixes in error codes | Demo requirements |
+| 2026-12-08 | Claude | Rewrote the lexer and recursive-descent parser by hand and removed Lark; checked that every output and exit code matches the Lark version on 3,000+ programs | Nothing to install for the demo or for the grader's machine; easier to explain line by line |

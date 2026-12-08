@@ -119,3 +119,23 @@ if __name__ == "__main__" and "--update" in sys.argv:
         with open(os.path.join(CASES, "expected", f"{n}.out"), "w", encoding="utf-8", newline="\n") as f:
             f.write(golden_text(n))
     print(f"updated {len(CASE_NAMES)} expected outputs")
+
+
+def test_compiler_needs_only_the_standard_library():
+    """설치할 것이 없어야 한다 (체크리스트: 데모 중 설치 금지, 채점 PC에서 그대로 실행)."""
+    import ast
+    import glob
+    files = glob.glob(os.path.join(ROOT, "plenum", "*.py"))
+    assert files
+    for path in files:
+        with open(path, encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module]
+            else:
+                continue
+            for n in names:
+                assert n.split(".")[0] in sys.stdlib_module_names, f"{os.path.basename(path)} imports {n}"

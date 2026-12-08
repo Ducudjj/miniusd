@@ -1,8 +1,8 @@
-"""2단계 (뒷부분): Lark 파스 트리 → AST
+"""2단계 (뒷부분): 파스 트리 → AST
 
-Lark가 만든 트리(lark.Tree)는 문법 규칙 모양 그대로다. 여기서 Lark의 Transformer로
-트리를 아래에서 위로 훑으며 ast_nodes.py의 노드(Layer, PrimSpec, Property, Expr ...)로 바꾼다.
-메서드 이름 = 문법 규칙(또는 '-> 별명') 이름이다.
+parser.py가 만든 트리(Tree)는 문법 규칙 모양 그대로다. 여기서 트리를 아래에서 위로 훑으며
+(자식을 먼저 바꾸고 부모를 바꾼다) ast_nodes.py의 노드(Layer, PrimSpec, Property, Expr ...)로 바꾼다.
+메서드 이름 = 트리 노드 이름(문법 규칙 이름)이다. transform()이 노드 이름으로 메서드를 골라 부른다.
 
 문법은 메타데이터를 'IDENT = 값' 하나로 일반화해 두었다. references / variants /
 variantSets / subLayers / defaultPrim / customData처럼 뜻이 있는 항목은 여기서 골라내고,
@@ -10,10 +10,9 @@ variantSets / subLayers / defaultPrim / customData처럼 뜻이 있는 항목은
 """
 from dataclasses import dataclass
 
-from lark import Transformer, v_args
-
 from .ast_nodes import Call, Layer, Literal, Member, Name, PrimSpec, Property, Reference, VariantSetSpec, VariantSpec
 from .diagnostics import Diagnostics, Loc
+from .parser import Tree
 
 
 @dataclass
@@ -29,79 +28,84 @@ class Meta:
     entries: list
 
 
-@v_args(meta=True)
-class ASTBuilder(Transformer):
+class ASTBuilder:
     def __init__(self, filename: str, diags: Diagnostics):
-        super().__init__()
         self.file = filename
         self.diags = diags
+        self.first = None           # transform()이 노드마다 채운다
+
+    def transform(self, tree: Tree):
+        """자식부터 바꾼 뒤, 노드 이름과 같은 메서드로 이 노드를 바꾼다. 토큰은 그대로 넘긴다."""
+        ch = [self.transform(c) if isinstance(c, Tree) else c for c in tree.children]
+        self.first = tree.meta      # 이 노드의 첫 토큰: list와 dict는 여는 괄호 위치를 쓴다
+        return getattr(self, tree.data)(ch)
 
     def _loc(self, x) -> Loc:
-        """토큰이나 트리 meta의 위치를 Loc으로."""
+        """토큰(또는 노드의 첫 토큰)의 위치를 Loc으로."""
         return Loc(self.file, x.line, x.column)
 
     def _bad(self, msg, loc):
         self.diags.error("SYN005", msg, loc)
 
     # ---------------- 값(식) ----------------
-    def number(self, meta, ch):
+    def number(self, ch):
         t = ch[0]
         return Literal("float" if isinstance(t.value, float) else "int", t.value, self._loc(t))
 
-    def string(self, meta, ch):
+    def string(self, ch):
         return Literal("string", ch[0].value, self._loc(ch[0]))
 
-    def meta_ident(self, meta, ch):
+    def meta_ident(self, ch):
         return Literal("string", ch[0].value, self._loc(ch[0]))
 
-    def path(self, meta, ch):
+    def path(self, ch):
         return Literal("path", ch[0].value, self._loc(ch[0]))
 
-    def true(self, meta, ch):
+    def true(self, ch):
         return Literal("bool", True, self._loc(ch[0]))
 
-    def false(self, meta, ch):
+    def false(self, ch):
         return Literal("bool", False, self._loc(ch[0]))
 
-    def asset_ref(self, meta, ch):
+    def asset_ref(self, ch):
         a = ch[0]
         target = ch[1] if len(ch) > 1 else None
         return AssetLiteral("asset", a.value, self._loc(a),
                             target.value if target else None, self._loc(target) if target else None)
 
-    def list(self, meta, ch):
-        return Literal("list", list(ch), self._loc(meta))
+    def list(self, ch):
+        return Literal("list", list(ch), self._loc(self.first))
 
-    def call(self, meta, ch):
+    def call(self, ch):
         return Call(ch[0].value, [plain(x) for x in ch[1:]], self._loc(ch[0]))
 
-    def member(self, meta, ch):
+    def member(self, ch):
         return Member(ch[0].value, ch[1].value, self._loc(ch[0]))
 
-    def name(self, meta, ch):
+    def name(self, ch):
         return Name(ch[0].value, self._loc(ch[0]))
 
-    def dict(self, meta, ch):
-        return Literal("dict", dict(ch), self._loc(meta))
+    def dict(self, ch):
+        return Literal("dict", dict(ch), self._loc(self.first))
 
-    def dict_entry(self, meta, ch):
+    def dict_entry(self, ch):
         return (ch[-2].value, ch[-1])     # [타입 이름] 키 = 값
 
     # ---------------- 메타데이터 ----------------
-    def meta_entry(self, meta, ch):
+    def meta_entry(self, ch):
         return (ch[0], ch[1])
 
-    def prim_meta_entry(self, meta, ch):
+    def prim_meta_entry(self, ch):
         return (ch[0], ch[1])
 
-    def layer_meta(self, meta, ch):
+    def layer_meta(self, ch):
         return Meta(list(ch))
 
     prim_meta = layer_meta
     attr_meta = layer_meta
 
     # ---------------- 속성 ----------------
-    def attribute(self, meta, ch):
+    def attribute(self, ch):
         type_name, name, *rest = ch
         value, attr_meta = None, None
         for x in rest:
@@ -120,36 +124,36 @@ class ASTBuilder(Transformer):
                         prop.custom_data[k] = lit.value
         return prop
 
-    def relationship(self, meta, ch):
+    def relationship(self, ch):
         kw, name, *rest = ch
         value = rest[0] if rest else None
         return Property("rel", name.value, plain(value) if value is not None else None, self._loc(kw), is_rel=True)
 
-    def property(self, meta, ch):
+    def property(self, ch):
         *custom, prop = ch
         prop.custom = bool(custom)
         return prop
 
-    def specifier(self, meta, ch):
+    def specifier(self, ch):
         return ch[0]
 
     # ---------------- 구조 ----------------
-    def body(self, meta, ch):
+    def body(self, ch):
         return list(ch)
 
-    def variant(self, meta, ch):
+    def variant(self, ch):
         name, items = ch
         v = VariantSpec(name.value, self._loc(name))
         fill(v, items)
         return v
 
-    def variant_set(self, meta, ch):
+    def variant_set(self, ch):
         kw, name, *variants = ch
         vs = VariantSetSpec(name.value, self._loc(kw))
         vs.variants = list(variants)
         return vs
 
-    def prim(self, meta, ch):
+    def prim(self, ch):
         spec, *rest = ch
         type_name = None
         if rest[0].type == "IDENT":
@@ -189,7 +193,7 @@ class ASTBuilder(Transformer):
                     else:
                         self._bad("expected variant set name in quotes", n.loc)
 
-    def start(self, meta, ch):
+    def start(self, ch):
         layer = Layer(self.file)
         for x in ch:
             if isinstance(x, Meta):
@@ -217,7 +221,7 @@ class ASTBuilder(Transformer):
 
 
 def plain(x):
-    """AssetLiteral → 보통 Literal (AST 바깥으로 Lark 전용 정보가 새지 않게)."""
+    """AssetLiteral → 보통 Literal (references에서만 쓰는 <경로> 정보가 AST 밖으로 새지 않게)."""
     if isinstance(x, AssetLiteral):
         return Literal("asset", x.value, x.loc)
     if isinstance(x, Literal) and x.kind == "list":

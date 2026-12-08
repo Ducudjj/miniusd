@@ -3,9 +3,9 @@
 Plenum is a small part of USD's text format (`.usda`), cut down to what a datacenter needs, plus **one new kind
 of expression: a call to a built-in function** (`sum(children.draw)`).
 
-**The grammar's source is [`plenum/grammar.lark`](../plenum/grammar.lark).** It is written in
-[Lark](https://github.com/lark-parser/lark)'s format, and that one file builds both the lexer (token rules) and
-the LALR(1) parser. Below is a shorter version for reading. `x*` = zero or more, `x?` = optional, `|` = or.
+The lexer (`plenum/lexer.py`) and the recursive-descent parser (`plenum/parser.py`) are written by hand, with no
+parser library. Each rule below is one function in `parser.py` (`prim()`, `body()`, `attribute()`, `expr()` ...),
+and the parse tree that `--phase parse` prints uses the rule names. `x*` = zero or more, `x?` = optional, `|` = or.
 
 ```
 start          : layer_meta? prim*
@@ -36,9 +36,8 @@ Metadata is one general rule, `IDENT = value`. `ast_builder.py` picks out the en
 (`references`, `variants`, `variantSets`, `subLayers`, `defaultPrim`, `customData`) and reports `SYN005` if the
 value has the wrong shape. These names are not keywords, so they can still be used as names.
 
-There is one LALR conflict: in `double x = y (customData = ...)` a `(` after a name is read as a function call
-(shift wins). To write attribute metadata, the value must not be a bare name (bare names are not allowed as values
-anyway, `SEM304`).
+In `double x = y (customData = ...)` a `(` right after a name is read as a function call. To write attribute
+metadata, the value must not be a bare name (bare names are not allowed as values anyway, `SEM304`).
 
 Removed from USD on purpose: `uniform`, list operations (`prepend`, `append`, `add`, `delete`), tuples like
 `(0, 1, 0)`, array types like `int[]`, and every geometry or transform schema.
@@ -48,8 +47,8 @@ Removed from USD on purpose: `uniform`, list operations (`prepend`, `append`, `a
 | Kind | Example | Note |
 |---|---|---|
 | IDENT | `slot`, `check:power` | a namespaced name (`check:...`) is one token |
-| KW | `def` `over` `class` `rel` `custom` `variantSet` `true` `false` | Lark reads them as IDENT first, then turns them into keywords |
-| INT / FLOAT | `42`, `-1`, `0.05`, `1e3` | one NUMBER terminal in the grammar; `lexer.py` decides int or float |
+| KW | `def` `over` `class` `rel` `custom` `variantSet` `true` `false` | the lexer reads a word, then checks the `KEYWORDS` table |
+| INT / FLOAT | `42`, `-1`, `0.05`, `1e3` | one NUMBER token for the parser; `lexer.py` decides int or float |
 | STRING | `"Server"`, `"""doc"""` | |
 | ASSET | `@./classes/rack.usda@` | a file |
 | PATH | `</DC/Room1/A1>` | a prim |

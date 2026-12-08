@@ -14,6 +14,10 @@ from plenum.parser import Parser
 from plenum.semantic import check
 
 
+def error_codes(d):
+    return [x.code for x in d.items]
+
+
 def toks(src):
     d = Diagnostics()
     return [(t.kind, t.text) for t in display(lex(src, "t.usda", d), src, "t.usda")][:-1], d
@@ -51,16 +55,17 @@ def test_lexer_values_and_namespaced_name():
 
 
 @pytest.mark.parametrize("src,code", [
-    ('string status = "up', "LEX001"), ("int slot = 3$", "LEX002"), ("rel t = </A/B", "LEX003"),
+    ('string status = "up', "LEX001"), ('string doc = """never closed', "LEX001"),
+    ("int slot = 3$", "LEX002"), ("rel t = </A/B", "LEX003"),
     ("asset a = @./x.usda", "LEX004"), ("double x = 1.2.3", "LEX005"),
 ])
 def test_lexer_errors(src, code):
-    assert toks(src)[1].codes() == [code]
+    assert error_codes(toks(src)[1]) == [code]
 
 
 def test_lexer_keeps_going_after_error():
     t, d = toks('int a = 1$\nint b = 2')
-    assert d.codes() == ["LEX002"] and ("IDENT", "b") in t
+    assert error_codes(d) == ["LEX002"] and ("IDENT", "b") in t
 
 
 # ---------------- 2. Parser ----------------
@@ -100,7 +105,7 @@ def test_parser_recovers_and_keeps_going():
         }
         def Server "com6" { int slot = 2 }
     ''')
-    assert d.codes() == ["SYN001"]
+    assert error_codes(d) == ["SYN001"]
     assert [p.name for p in layer.prims] == ["com5", "com6"]
     assert [p.name for p in layer.prims[0].properties] == ["heightU"]
 
@@ -112,15 +117,36 @@ def test_parser_unclosed_blocks_each_reported():
     assert 'variant "x"' in msgs[0] and 'variantSet "s"' in msgs[1] and 'prim "a"' in msgs[2]
 
 
-def test_parser_bad_metadata():
-    assert parse('def Rack "A" ( references = "rack.usda" ) {}')[1].codes() == ["SYN005"]
+@pytest.mark.parametrize("src,msg", [
+    ('def Server "s" { custom 5 }', "expected name or 'rel', got int '5'"),
+    ('def Job "j" { rel target = 5 }', "expected '[' or prim path like </A/B>, got int '5'"),
+    ('def Rack "A" { bool check:p = fits(1 2) }', "expected ')' or ',', got int '2'"),
+])
+def test_parser_error_messages(src, msg):
+    _, d = parse(src)
+    assert error_codes(d) == ["SYN001"] and msg in d.items[0].message
+
+
+@pytest.mark.parametrize("src", [
+    'def Rack "A" ( references = "rack.usda" ) {}',
+    'def Rack "A" { custom string f = @./x.usda@</B> }',
+    'def Server "s" ( variants = "gpu" ) {}',
+    'def Server "s" ( variants = { string spec = 1 } ) {}',
+    'def Server "s" ( variantSets = 1 ) {}',
+    '( subLayers = @./a.usda@ )\ndef Rack "A" {}',
+    '( subLayers = [1] )\ndef Rack "A" {}',
+    '( defaultPrim = 1 )\ndef Rack "A" {}',
+])
+def test_parser_bad_metadata(src):
+    """메타데이터 값의 모양이 틀리면 SYN005, 그 항목만 버리고 계속한다."""
+    assert error_codes(parse(src)[1]) == ["SYN005"]
 
 
 def test_general_usd_syntax_is_gone():
     """데이터센터 언어로 줄이면서 뺀 USD 문법: uniform, 배열 타입, 튜플, listop."""
     for src in ('def Rack "A" { uniform int totalU = 1 }', 'def Rack "A" { int[] x = [1] }',
                 'def Rack "A" { custom double x = (0, 0, 0) }', 'def Rack "A" ( prepend variantSets = "s" ) {}'):
-        assert "SYN001" in parse(src)[1].codes(), src
+        assert "SYN001" in error_codes(parse(src)[1]), src
 
 
 # ---------------- 3. Semantic analysis ----------------
@@ -138,6 +164,7 @@ def test_general_usd_syntax_is_gone():
     ('def Server "s" { int cores = "many" }', "SEM203"),
     ('def Rack "r" { int machines = sum(children.slot) }', "SEM203"),
     ('def Server "s" { int slot = -1 }', "SEM204"),
+    ('def Server "s" { double draw = -5 }', "SEM204"),
     ('def Server "s" { string status = "off" }', "SEM205"),
     ('def Job "j" { rel target = <A/B> }', "SEM206"),
     ('def Rack "r" { double used = avg(children.draw) }', "SEM301"),
@@ -145,12 +172,13 @@ def test_general_usd_syntax_is_gone():
     ('def Rack "r" { double used = sum(parent.draw) }', "SEM303"),
     ('def Rack "r" { double used = remaining("a", 1) }', "SEM303"),
     ('def Group "g" { custom double x = usage("A", "b") }', "SEM303"),
+    ('def Group "g" { custom double x = usage(</A>, 5) }', "SEM303"),
     ('def Rack "r" { double totalU2 = 1  double used = totalU }', "SEM304"),
 ])
 def test_semantic_errors(src, code):
     layer, d = parse(src)
     check(layer, d)
-    assert code in d.codes(), d.format()
+    assert code in error_codes(d), d.format()
 
 
 def test_symbol_table_over_paths():
@@ -192,7 +220,7 @@ SRV = 'def Server "{}" {{ {} }}'
 
 
 def codes(src):
-    return sem(src)[2].codes()
+    return error_codes(sem(src)[2])
 
 
 @pytest.mark.parametrize("servers,want", [
@@ -270,3 +298,22 @@ def test_ir_variants_references_and_rel():
     assert "ref @./base.usda@</Base>" in out
     assert 'VariantSet "spec"' in out and "Attr /S{spec=gpu}.draw : double = 1500.0 [W]" in out
     assert "Rel /j.target -> </S>" in out
+
+
+def test_ir_prints_bool_and_list_values():
+    out = ir_of('def Server "s" { custom bool spare = true  custom bool on = 1 }\n'
+                'def Job "j" { rel target = [</A/s1>, </A/s2>] }')
+    assert "Attr /s.spare : bool = true custom" in out
+    assert "Attr /s.on : bool = true (int -> bool) custom" in out     # 0/1은 bool로 바뀐다
+    assert "Rel /j.target -> [</A/s1>, </A/s2>]" in out
+
+
+def test_compiler_bug_exits_with_1(monkeypatch, capsys):
+    """컴파일러 자체가 깨지면 traceback 대신 한 줄 메시지와 종료 코드 1."""
+    import plenum.__main__ as cli
+
+    def broken(path, phase):
+        raise ValueError("boom")
+    monkeypatch.setattr(cli, "run", broken)
+    assert cli.main(["--phase", "ir", "x.usda"]) == 1
+    assert "internal compiler error: ValueError: boom" in capsys.readouterr().err

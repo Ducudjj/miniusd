@@ -11,7 +11,7 @@
     Git Bash의 `./run.sh`는 알아서 `py`를 찾는다.
   - **사용자는 VS Code의 Git Bash 터미널에서 `./run.sh`를 실행한다**(데모도 같은 방식). PowerShell에서 `.\run.sh`를 치면
     `.sh` 연결 때문에 Git Bash 새 창이 떴다 바로 닫혀 출력이 안 보인다. PowerShell 안내는 필요 없다고 사용자가 말했다.
-  - Lark 1.3.1, pytest, ruff 설치됨.
+  - pytest, ruff 설치됨. 컴파일러는 표준 라이브러리만 쓴다(2026-12-08부터 Lark 없음).
   - 파일을 읽고 쓸 때는 항상 `encoding="utf-8"`을 지정한다(경로에 한글 `문서`가 있다).
   - Bash 도구에서 heredoc으로 Python 코드를 넘길 때 `"\n"` 같은 이스케이프가 깨진 적이 있다. 짧은 수정은 Edit 도구로.
 - 사용자와는 **한국어**로 대화한다.
@@ -35,7 +35,7 @@ composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는
 | | `main` | `simple` | `ir-only` |
 |---|---|---|---|
 | 규모 | 약 2,600줄, 9단계, 테스트 148 | 약 1,500줄, 테스트 141 (`9d6d973`) | 약 1,400줄, 4단계, 테스트 134 |
-| lexer, parser | 손으로 짬 (글자 단위, 재귀 하강), 의존성 없음 | main과 같음 | Lark (LALR) + `ast_builder.py` |
+| lexer, parser | 손으로 짬 (글자 단위, 재귀 하강), 의존성 없음 | main과 같음 | 손으로 짬 (2026-12-08, 전에는 Lark) + `ast_builder.py` |
 | prim 타입 | 범용 USD: Xform/Scope/Mesh/Cube/Sphere | main과 같음 | 데이터센터 6개, `SCHEMA`·`PARENTS` |
 | 값 타입 | int float double string token bool asset, 벡터, 배열, 튜플, uniform, listop | main과 같음 | int double string bool rel |
 | 랙·서버 구분 | 가진 속성으로 (`totalU`, `slot`) | main과 같음 | prim 타입으로 |
@@ -55,12 +55,12 @@ composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는
 
 ```bash
 ./run.sh --phase lex|parse|sema|ir FILE     # PDF가 정한 명령. 0 = 정상, 2 = 잘못된 프로그램, 1 = 컴파일러 버그
-py -m pytest -q                             # 151개
+py -m pytest -q                             # 167개
 py -m ruff check plenum tests
 py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 만들기 (출력을 일부러 바꿨을 때만)
 ```
 
-각 단계 출력: lex = `줄:열 종류 원래글자`, parse = Lark 파스 트리, sema = 심볼 테이블, ir = annotated AST.
+각 단계 출력: lex = `줄:열 종류 원래글자`, parse = 파스 트리(규칙 이름, Lark 시절과 같은 모양), sema = 심볼 테이블, ir = annotated AST.
 오류가 있으면 결과는 출력하지 않고 stderr에 `file:line:col: error[CODE]: message`만 쓴다.
 단계 하나에서 오류가 나면 그 단계에서 멈춘다(연쇄 오류 방지).
 
@@ -68,9 +68,8 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 
 | 파일 | 역할 |
 |---|---|
-| `grammar.lark` | 문법 원본 (터미널 + 규칙). `grammar.py`가 Lark 객체 하나로 만든다 (lalr, basic lexer) |
-| `lexer.py` | 1단계. `Lark.lex()` 결과에서 값 변환, LEX001–005 |
-| `parser.py` | 2단계. 대화형 파서로 토큰을 하나씩 넣으며 오류 복구 (SYN001 패닉 모드, SYN002 가짜 `}`) |
+| `lexer.py` | 1단계. 글자를 하나씩 읽는 손으로 짠 lexer. 값 변환, LEX001–005 |
+| `parser.py` | 2단계. 재귀 하강 파서(규칙 하나 = 함수 하나), 파스 트리 `Tree`. 오류 복구: SYN001 패닉 모드(`items()`가 `ParseError`를 받고 `sync()`), SYN002 가짜 `}`(`unclosed()`) |
 | `ast_builder.py` | 2단계. 파스 트리 → AST. 메타데이터 모양 오류는 SYN005 |
 | `ast_nodes.py` | AST 노드. `# semantic이 채움` 칸(path, cast, Name.decl/external, Member.owner, Call.type) |
 | `semantic.py` | 3단계. 경로 기반 심볼 테이블, 데이터센터 스키마, 부모 타입 규칙, 이름 해석(SEM105), 함수 인자·결과 타입 |
@@ -98,10 +97,18 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
 - 이름 검사: 같은 prim(variant 안이면 variant → prim)에서 찾는다. 속성을 먼저 모두 등록하고 검사하므로 뒤에 선언된 것도 된다.
   `over` prim이나 `references`가 있는 prim에서 못 찾은 이름은 오류 대신 `external`.
 - 이름이 중복된 prim(SEM103)은 본문을 검사하지 않는다(SEM104 연쇄 방지).
-- 키워드는 IDENT와 우선순위가 같은 문자열 터미널이라 Lark가 IDENT로 읽은 뒤 키워드로 바꾼다. 우선순위를 바꾸면 깨진다.
-- lexer가 멈추지 않게: STRING/ASSET/PATH는 닫는 문자 없이도 매치, 알 수 없는 문자는 `BAD_CHAR.-1`.
-- Lark `v_args(meta=True)`는 공개 메서드를 전부 감싸므로 `ASTBuilder`의 헬퍼는 `_`로 시작한다.
-- LALR 충돌은 하나: `x = name (`는 함수 호출로 읽는다.
+- **Lark 제거 (2026-12-08, 사용자 결정)**: 설치 없이 돌아가고(체크리스트 6-7, 자동 채점 PC) 한 줄씩 설명하기 쉽게
+  lexer와 parser를 손으로 다시 짰다. `grammar.lark`, `grammar.py` 삭제. 문법은 `docs/grammar.md`와 `parser.py` 머리말.
+  Lark 버전과 비교: 3,000개 넘는 프로그램(테스트, 예제, 무작위 변형)에서 종료 코드·stdout(lex/parse/sema/ir 출력)·첫 번째 오류가 모두 같다.
+  달라진 것: SYN001 메시지 문구 일부(LALR 기대 집합 대신 문맥에 맞는 말), 연쇄 오류가 줄어듦
+  (`sync()`가 틀린 줄 안의 `{ }` 짝은 본문 끝으로 보지 않음), 닫히지 않은 5천 단계 중첩에서 Lark 버전은 20초 넘게 걸렸는데 지금은 바로 SYN004.
+- 키워드는 lexer가 단어를 읽은 뒤 `KEYWORDS` 표로 바꾼다. 숫자는 `1.2.3`까지 넉넉히 읽고 변환 실패면 LEX005.
+- lexer가 멈추지 않게: 닫히지 않은 문자열은 줄 끝까지로 살리고(LEX001), 알 수 없는 문자는 한 글자 버린다(LEX002).
+- `x = name (`는 함수 호출로 읽는다(`expr()`).
+- **죽은 코드 점검 (2026-12-08)**: 테스트 전체 + 예제 + 범위 밖 입력으로 줄 단위 측정. 실행 안 되는 줄은
+  `__main__.py`의 `sys.exit(main())` 하나뿐(subprocess로만 실행되어 측정에 안 잡힘). 안 쓰는 함수·상수·필드·인자 없음.
+  `Diagnostics.codes()`(테스트 전용)는 지우고 테스트의 `error_codes()`로 옮겼다. `ASTBuilder` 메서드는 `meta` 인자를 받지 않고,
+  위치가 필요한 list·dict만 `self.first`(지금 바꾸는 노드의 첫 토큰)를 쓴다. 파서가 만드는 트리 노드 이름과 `ASTBuilder` 메서드는 1:1.
 - **데이터센터 규칙 (2026-12-08, 사용자 결정: 함수 계산은 하지 않고 정적 규칙만)**: `rules.py`, semantic의 마지막 패스.
   다른 SEM 오류가 없을 때만 돈다. 파일에 정수 리터럴로 적힌 값만 보고 모르는 값은 건너뛴다(확실히 틀린 것만 오류).
   모르는 `heightU`는 1로 친다(하한이라 겹침 판정이 안전). variant 안의 값·prim은 보지 않는다.
@@ -128,4 +135,6 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
   ```` ```plenum PHASE EXPECT out ```` 예제와 `@include`(저장소 예제 파일)를 실제 컴파일러로 실행해서
   기대(ok 또는 오류 코드 목록)와 다르면 PDF를 만들지 않는다. 출력 상자는 컴파일러 출력 그대로. 오류 코드 표와 문법 요약은
   `docs/errors.md`, `docs/grammar.md`에서 읽어 온다. 지금 예제 60개 모두 통과.
+- **2026-12-08 Lark 제거 후 교본은 다시 만들지 않았다**(원본이 이 환경에 없음). 설치 안내(`pip install`, Lark)와
+  "원본은 plenum/grammar.lark" 문장이 옛 내용이다. `py build.py`로 다시 만들 것.
 - **언어나 출력 형식을 바꾸면 `py build.py`를 다시 돌려서 교본도 맞춘다.** PDF 렌더링은 Chrome 헤드리스, 페이지 확인은 PyMuPDF.

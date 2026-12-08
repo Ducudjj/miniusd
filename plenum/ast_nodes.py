@@ -1,6 +1,6 @@
 """AST(추상 구문 트리) 노드 정의.
 
-AST는 '언어 구조' 기준으로 나뉜다. 파스 트리(Lark Tree)와 달리 괄호·쉼표 같은 문법 기호가 없고,
+AST는 '언어 구조' 기준으로 나뉜다. 파스 트리(parser.py의 Tree)와 달리 괄호·쉼표 같은 문법 기호가 없고,
 메타데이터 `IDENT = 값`은 references / variants 같은 뜻 있는 칸으로 정리되어 있다.
 
     Layer           파일 하나 (subLayers, defaultPrim 포함)
