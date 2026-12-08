@@ -28,9 +28,10 @@ composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는
 
 ## 브랜치
 
-- **`ir-only`: 작업 브랜치** (2026-12-02 사용자가 다시 확인).
-- `main`, `simple`, `feature/composition`(첫 커밋)은 지금 방향과 다르다. 참고만 한다.
-- 2026-12-03에 `main`, `simple`을 전부 읽고 `ir-only`와 비교했다. 어느 브랜치로 낼지는 아직 정하지 않았다(사용자 몫).
+- **`main`: 작업 브랜치이자 제출 브랜치.** 2026-12-08 사용자 결정으로 `ir-only`를 `main`으로 옮겼다
+  (`main`을 `ir-only`의 `5379d89`로 강제 푸시, 원격 `ir-only` 삭제). 옛 `main`은 `8e7e65b`였고, 그 커밋은 `simple`에도 있다.
+- `simple`, `feature/composition`(첫 커밋)은 지금 방향과 다르다. 참고만 한다.
+- 아래 표는 2026-12-03 비교다. 열 이름의 `main`은 **옛 main**(`8e7e65b`), `ir-only`는 **지금 main**이다.
 
 | | `main` | `simple` | `ir-only` |
 |---|---|---|---|
@@ -41,15 +42,15 @@ composition(여러 파일 합치기), 함수 값 계산, 최적화, 백엔드는
 | 랙·서버 구분 | 가진 속성으로 (`totalU`, `slot`) | main과 같음 | prim 타입으로 |
 | composition 문법 | P005 오류 | main과 같음 | 받아들임, 못 찾은 이름은 `external` |
 | 함수 계산 | 함 (E401 순환, E404 단위, `usage()` 스냅샷) | 함 (E404 단위 검사 없음, `usage`는 인자 3개만) | 안 함 (타입만) |
-| 데이터센터 규칙 | E301–E307, 원인 추적 줄 | E301–E307, 한 줄 메시지 | 범위 밖 |
+| 데이터센터 규칙 | E301–E307, 원인 추적 줄 | E301–E307, 한 줄 메시지 | 12-03엔 없음, 12-08에 정적 규칙 SEM501–503 |
 | IR | 평평한 PRIM/ATTR 레코드 + 상수 접기 + 죽은 레코드 제거 | main과 같음 (`ir.py` 하나) | annotated AST |
 | 부가 기능 | 백엔드 usda/obj, report, plan, `--explain`, `-O0` | 없음 | 없음 |
 | 오류 코드 | F/L/P/E + 경고 W202 | main과 같음 (E404 없음) | FIL/LEX/SYN/SEM, 경고 없음 |
 | 문서 | `docs/DEMO_GUIDE_ko.md` 있음 | main과 같음 | 이 CLAUDE.md, 교본 PDF |
 
-- `main`과 `simple`에 같이 있는 문서 문제: `docs/errors.md`가 없는 파일 `tests/test_errors_doc.py`를 언급한다
+- 옛 `main`과 `simple`에 같이 있는 문서 문제: `docs/errors.md`가 없는 파일 `tests/test_errors_doc.py`를 언급한다
   (실제 검사는 `tests/test_cli.py`). `semantic.py` 주석에 옛 명령 `emit symbols`가 남아 있다.
-- 이 CLAUDE.md는 `ir-only`에만 있다. 다른 브랜치로 checkout하면 보이지 않는다.
+- 이 CLAUDE.md는 지금 `main`에만 있다. `simple`로 checkout하면 보이지 않는다.
 
 ## 실행
 
@@ -122,7 +123,6 @@ py tests/test_cli.py --update               # tests/cases/expected/*.out 다시 
   테스트 `test_custom_relationship_is_allowed` 추가(그때 135개, 이후 SEM501–503, 손 파서 테스트까지 더해 지금 167개), README 한계 항목 삭제, grammar.md·교본에 예제 추가.
 - 빈 파일은 `--phase lex`에서는 정상(EOF만), parse부터 SYN003. **그대로 두기로 결정**(2026-12-08 사용자).
   SYN003은 문법(`start: layer_meta? prim*`)이 아니라 `compiler.py`가 파싱 뒤 prim 0개를 검사해서 낸다.
-- `ir-only` → `main` PR은 제안만 했고 요청받지 않았다.
 - 2026-12-02 작업은 `466bc5b`로 커밋·푸시했다(origin/ir-only). 2026-12-03 CLAUDE.md 정리도 커밋·푸시했다(`64db94e`).
   브랜치 비교 표를 넣은 수정도 같은 날 커밋·푸시했다.
   커밋·푸시는 사용자가 요청할 때만. 데모 체크리스트 PDF는 수업 자료라 커밋하지 않는다(사용자 결정).
