@@ -84,7 +84,7 @@ Work before that, and commits made by Claude without a member's name, are listed
 **One example where the AI helped.** Before the demo, Claude ran every phase on empty, binary, unclosed and very
 deeply nested files and on random token sequences, and checked that the exit code is always 0 or 2, never 1, and that
 every error is one line in the `file:line:col: error[CODE]: message` format. After the lexer and parser were rewritten
-by hand (`5e78e3d`), I asked for the same check again, and the new parser passed it too.
+by hand (`9f17201`), I asked for the same check again, and the new parser passed it too.
 
 **Where the AI was wrong**
 
@@ -107,25 +107,58 @@ programs compile normally, and what the output of each phase looks like.
 
 **Files I can explain line by line.** ✏️ (for example `plenum/rules.py`, `plenum/semantic.py`)
 
-### Member 2: ✏️ name
+### Member 2: Daehyun Yoon (GitHub `Ducudjj`)
 
-> ✏️ Same parts as Member 1. Write them with Claude from your own sessions, then check them yourself.
-
-**Tools.** ✏️
+**Tools.** Claude (claude.ai, one long chat that could run code, read files and push to GitHub), from the topic
+choice in November to 12-08. Commits that Claude made from that chat are listed under "Plenum Team" or "Claude"
+in the [Log](#log); the parser rewrite `9f17201` is under my name.
 
 **What I used it for, and what I decided myself**
 
 | Date | What Claude did | What I decided or checked |
 |---|---|---|
-| ✏️ | ✏️ | ✏️ |
+| before 11-26 | Compared topic ideas with me (a furniture showroom configurator, a drone idea from another team, my teammate's datacenter idea) and explained what HCL is; helped write the proposal (description, phases, input tests) | The topic: my teammate's datacenter idea on top of USD, with HCL only as a reference for the style |
+| 11-26 | Wrote the first compiler and created the GitHub repository (`5fbfe98`) | The professor said composition was too much for us, so I asked to take it out of `main` and keep it on its own branch, `feature/composition` (`660a0f6`) |
+| 11-26 – 11-29 | Explained the code to me phase by phase (AST, lexer, `KEYWORDS`/`PUNCT`, parser, `diagnostics.py`) with small exercises, and helped me get Python running on Windows (`py` instead of the Store `python`) | I ran the examples on my own PC and asked until I could follow each step |
+| 11-30 | Matched the code to the demo checklist and the grading sheet (`8e7e65b`); then made the `simple` branch (`9d6d973`) and a PDF that explains every file for a beginner | Remove every bonus feature, stop at the IR, keep the code as small as possible |
+| 12-07 | Looked for dead code on `simple` with a line tracker and probe programs, removed it, and made one demo program show every datacenter rule (`e0fd6ce`, `b8490fb`) | What counts as dead for us: also features that no demo program uses and that the slides do not ask for |
+| 12-08 | Checked `ir-only` against only the checklist and the grading sheet, ran it on strange inputs, and compared hand-written and Lark parsers | Switch to a hand-written lexer and parser, because Lark has to be installed (checklist 6-7, and the grader may run our code on their own machine) and because a hand-written parser is easier to explain line by line. I explained this to my teammate, and we agreed |
+| 12-08 | Rewrote `lexer.py` and `parser.py` by hand, compared every output with the Lark version, and removed the dead code that was left (`9f17201`) | Read the comparison results and asked for one more full dead-code check before pushing |
 
-**One example where the AI helped.** ✏️
+**One example where the AI helped.** To make sure the hand-written parser behaves like the Lark one, Claude ran
+both on more than 3,000 programs (our tests, the examples, and randomly broken copies of them) and compared exit
+codes, output and errors. Everything matched except some error wording. It also found that the Lark version took
+more than 20 seconds on a 5,000-deep file with no closing braces; the new parser reports `SYN004` at once.
 
-**Where the AI was wrong.** ✏️ What it got wrong, how you found it, how you fixed it.
+**Where the AI was wrong**
 
-**How I tested.** ✏️
+1. **It deleted code that was in use.** While removing dead code on `simple`, Claude removed the branch in
+   `ir.py` that drops an `xformOp` not listed in `xformOpOrder`, because a coverage run seemed to say it never ran.
+   The golden test for `ir_medium` failed right away: that demo program uses exactly this optimization. The
+   line that really never ran was the one next to it. Claude put `ir.py` back. Lesson: dead code is decided by
+   the tests, not by one coverage report read in a hurry.
+2. **It argued from the slides without knowing what the professor had said.** When I asked whether function
+   evaluation belongs after the IR, Claude said constant folding is an IR optimization and that the slides ask for
+   "two optimization passes". My teammate then showed me that the professor had told us constant folding is not
+   covered in this course. I brought that back, and Claude agreed that the professor's words come before a
+   general milestone on a slide. We kept function evaluation out.
+3. **The same shell mistake as my teammate's.** When Claude checked exit codes, a loop printed `0` for broken
+   files because `$?` was read after `$(basename ...)` had already run. The error messages on the screen did not
+   match the exit codes, and running it again correctly gave `2`.
 
-**Files I can explain line by line.** ✏️
+**How I tested.** Most runs happened inside the Claude chat: I asked for them and read the results there.
+- Generated by Claude: `pytest` and `ruff` after every change; the 12 demo programs with all four phases and their
+  exit codes; strange files (empty, binary, huge numbers, 5,000-deep nesting); thousands of randomly broken copies
+  of our test programs to look for crashes; the comparison of the hand-written parser with the Lark one; a line
+  tracker that lists every line no test ever runs.
+- Decided or checked by me: which inputs to try (for example, USD features we do not support must still give an
+  error, not pass silently), and reading the outputs and exit codes to see that they made sense. On my own PC I
+  ran the example programs while learning the code (11-26 – 11-29).
+
+**Files I can explain line by line.** `plenum/lexer.py` (looks at the first character to decide the kind of token,
+then reads to its end; `LEX` errors never stop it) and `plenum/parser.py` (one function per grammar rule; panic-mode
+recovery in `items()` / `sync()` and the missing-`}` recovery in `unclosed()`). I chose these two because I asked for
+the hand-written lexer and parser.
 
 ## Log
 
